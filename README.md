@@ -1,0 +1,70 @@
+# MikroTik 3D Network Simulator
+
+An offline WebGL exhibit for a four-story university campus. Visitors can explore the building, inspect network equipment and trace packets. The December 1, 2026 University Open House has three layouts for visitor interaction, automatic exhibition and fullscreen presentation.
+
+![Interactive campus dashboard in Chrome](docs/assets/dashboard.png)
+
+See the [Auto Exhibition screenshot](docs/assets/exhibition.png) for the large-display layout.
+
+## Run locally
+
+Use Node.js 22.12 or later, npm and a recent browser with WebGL 2. Run these commands in the project folder.
+
+```powershell
+npm ci
+npm run dev
+```
+
+Open [the development dashboard](http://127.0.0.1:5173/) or the Local URL printed by Vite. If PowerShell blocks the npm script shim, use `npm.cmd`.
+
+## Production exhibit
+
+```powershell
+npm run build
+npm run preview -- --port 4173 --strictPort
+```
+
+Open [the exhibit dashboard](http://127.0.0.1:4173/) and leave the terminal running. Once dependencies have been installed, the build and localhost demo can run offline. Fonts are bundled and Three.js builds the scene locally. You can also serve `dist/` from a local static HTTP server.
+
+## Features and six required scenarios
+
+- Four procedural floors with cutaway walls, exploded view, orbit and floor focus.
+- 104 campus devices, a separate Internet node, seven VLANs, eight APs and an inspector with PVID, trunk tags and neighbors.
+- Deterministic forwarding, simplified ARP, first-match firewall decisions and simulated source NAT. Playback shows the computed hops, including the drop point.
+- Estimated Wi-Fi heatmaps with 2.4/5 GHz selection, transmit power and wall/floor attenuation.
+- Auto Exhibition, Interactive and Presentation, with Thai–English scenario explanations. Packet outcome charts, a device outage toggle and a VLAN 20 trunk fault are also available.
+
+| Scenario           | Expected result                                                                   |
+| ------------------ | --------------------------------------------------------------------------------- |
+| Internet access    | Student HTTPS reaches the logical Internet through the MikroTik firewall and NAT. |
+| Same VLAN          | Two lab PCs communicate by local switching in VLAN 20.                            |
+| Inter-VLAN routing | Staff traffic reaches the academic server on VLAN 50 over HTTPS.                  |
+| Wireless client    | A phone enters VLAN 20 through an AP and reaches a lab PC.                        |
+| Firewall block     | Guest traffic towards Admin stops at the MikroTik router.                         |
+| Cross-floor trunk  | Student traffic passes tagged trunks between floors 2 and 3.                      |
+
+Follow the [demo guide](docs/DEMO_GUIDE.md) for the presentation workflow.
+
+## Architecture and network
+
+The dashboard uses React, TypeScript, Vite, Tailwind CSS, Zustand and Lucide. React Three Fiber and Drei render the Three.js scene. Recharts renders simulated packet outcomes. Vitest, React Testing Library and Playwright cover network behavior and browser interactions.
+
+The config layer describes the campus, the simulation layer handles forwarding and RF, and the scene draws the computed packet path. Providers expose a common normalized snapshot. See the [architecture](docs/SYSTEM_ARCHITECTURE.md) and [network design and VLANs](docs/NETWORK_DESIGN.md).
+
+## Verify
+
+```powershell
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+npm run test:browser
+```
+
+Playwright uses installed Google Chrome and starts its own production preview on port 4173. Close any manual preview on that port before running it. The offline check blocks and records requests outside the local origin. See the [test plan](docs/TEST_PLAN.md).
+
+## Live status and limits
+
+Live mode reports disconnected and supplies no telemetry. The implemented adapter exposes a normalized disconnected snapshot. A future read-only RouterOS gateway requires verified endpoints, HTTPS, a permitted router list, timeouts and server-side credentials.
+
+The campus, its KU-* SSIDs, RF values and latency describe an educational model. ARP is simplified and endpoint IPs are preassigned. DHCP DORA, RouterOS emulation, automatic roaming and traffic congestion are outside this build. When WebGL 2 is unavailable, the topology and packet lab remain usable. Future work includes a verified live adapter, DHCP and roaming, floor-plan import and calibrated RF.

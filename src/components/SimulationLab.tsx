@@ -1,0 +1,307 @@
+import {
+  ArrowDownLeft,
+  ArrowRight,
+  CheckCircle2,
+  CircleAlert,
+  FastForward,
+  ListOrdered,
+  Pause,
+  Play,
+  RotateCcw,
+  Send,
+  Square,
+  Terminal,
+  Zap,
+} from 'lucide-react'
+import { scenarios, services } from '../simulation/scenarios'
+import { useSimulator } from '../stores/simulator'
+import type { Device, PacketResult } from '../types/network'
+import { IconButton } from './ui'
+
+export const statusLabels: Record<PacketResult['status'], string> = {
+  delivered: 'Delivered',
+  blocked: 'Blocked',
+  unreachable: 'Unreachable',
+  invalid: 'Invalid request',
+}
+
+function DevicePicker({
+  title,
+  value,
+  devices,
+  onChange,
+}: {
+  title: string
+  value: string
+  devices: Device[]
+  onChange(value: string): void
+}) {
+  return (
+    <label className="field-label">
+      {title}
+      <select value={value} onChange={(event) => onChange(event.target.value)}>
+        {[1, 2, 3, 4, 0].map((floor) => (
+          <optgroup key={floor} label={floor ? 'Floor ' + floor : 'External network'}>
+            {devices
+              .filter((d) => d.floor === floor)
+              .map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+export function SimulationLab() {
+  const state = useSimulator()
+  const { topology, request, result, activeScenario, mode, playback, hopIndex } = state
+  const now = result?.hops[hopIndex]
+  const currentScenario = scenarios.find((s) => s.id === activeScenario)
+  const candidates = topology.devices.filter(
+    (d) => !['router', 'core-switch', 'access-switch', 'access-point'].includes(d.type),
+  )
+  const service = services.find(
+    (s) => s.protocol === request.protocol && ('port' in s ? s.port : undefined) === request.port,
+  )
+  const currentDevice = topology.devices.find((d) => d.id === now?.device)
+  const source = topology.devices.find((d) => d.id === result?.request.source)
+  const destination = topology.devices.find((d) => d.id === result?.request.destination)
+  const edit = (patch: Parameters<typeof state.setRequest>[0]) => {
+    if (mode === 'auto') state.setMode('interactive')
+    state.setRequest(patch)
+  }
+  const run = (id?: string) => {
+    if (mode === 'auto') state.setMode('interactive')
+    if (state.view === 'topology') state.setView('building')
+    state.run(id)
+  }
+  return (
+    <section className="panel lab-panel" id="simulation-lab" aria-label="Packet simulation lab">
+      <div className="panel-head">
+        <div className="panel-heading">
+          <span className="panel-icon">
+            <Zap size={17} />
+          </span>
+          <div>
+            <h2>Packet simulator</h2>
+            <p>Trace a virtual packet across the campus network.</p>
+          </div>
+        </div>
+        <span className="panel-meta">
+          <Terminal size={14} /> SIMULATION LAB
+        </span>
+      </div>
+      <div className="lab-body">
+        <form
+          className="request-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            run()
+          }}
+        >
+          <DevicePicker
+            title="Source device"
+            value={request.source}
+            devices={candidates.filter((d) => d.floor)}
+            onChange={(source) => edit({ source })}
+          />
+          <ArrowRight className="form-arrow" size={18} aria-hidden="true" />
+          <DevicePicker
+            title="Destination device"
+            value={request.destination}
+            devices={candidates}
+            onChange={(destination) => edit({ destination })}
+          />
+          <label className="field-label">
+            Service
+            <select
+              value={service?.id ?? 'custom'}
+              onChange={(event) => {
+                const next = services.find((s) => s.id === event.target.value)
+                if (next)
+                  edit({ protocol: next.protocol, port: 'port' in next ? next.port : undefined })
+              }}
+            >
+              <option value="custom" disabled>
+                Custom service
+              </option>
+              {services.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="primary send" type="submit">
+            <Send size={16} />
+            Send packet
+          </button>
+        </form>
+        <div className="preset-row" aria-label="Demo scenarios">
+          <span>Scenarios</span>
+          {scenarios.map((scenario) => (
+            <button
+              key={scenario.id}
+              aria-pressed={scenario.id === activeScenario}
+              className={scenario.id === activeScenario ? 'chosen' : ''}
+              title={scenario.thai}
+              onClick={() => run(scenario.id)}
+            >
+              {scenario.title}
+            </button>
+          ))}
+        </div>
+        {currentScenario && (
+          <div className="scenario-copy" aria-live="polite">
+            <strong>{currentScenario.title}</strong>
+            <span lang="th">{currentScenario.thai}</span>
+            <p>{currentScenario.description}</p>
+          </div>
+        )}
+        <div className="playback" aria-label="Packet playback">
+          <IconButton
+            icon={playback === 'playing' ? Pause : Play}
+            label={playback === 'playing' ? 'Pause packet' : 'Play packet'}
+            disabled={!result?.hops.length}
+            onClick={playback === 'playing' ? state.pause : state.play}
+          />
+          <IconButton
+            icon={FastForward}
+            label="Step one hop"
+            onClick={() => state.next(true)}
+            disabled={!result?.hops.length || playback === 'complete'}
+          />
+          <IconButton
+            icon={RotateCcw}
+            label="Replay packet"
+            onClick={state.replay}
+            disabled={!result?.hops.length}
+          />
+          <IconButton
+            icon={Square}
+            label="Stop packet"
+            onClick={state.stop}
+            disabled={!result?.hops.length}
+          />
+          <label className="speed-control">
+            <span>Speed</span>
+            <select
+              value={state.speed}
+              onChange={(event) => state.setSpeed(Number(event.target.value))}
+            >
+              {[0.5, 1, 1.5, 2].map((speed) => (
+                <option key={speed} value={speed}>
+                  {speed}×
+                </option>
+              ))}
+            </select>
+          </label>
+          {now && (
+            <span className="current-hop">
+              Hop {hopIndex + 1} / {result?.hops.length} · {currentDevice?.name}
+            </span>
+          )}
+        </div>
+        {result && (
+          <div className="result-area">
+            <div className={'result-banner ' + result.status} role="status">
+              {result.status === 'delivered' ? (
+                <CheckCircle2 size={18} />
+              ) : (
+                <CircleAlert size={18} />
+              )}
+              <div>
+                <strong>{statusLabels[result.status]}</strong>
+                <span>{result.reason}</span>
+              </div>
+              <span className="estimate">{result.latency.toFixed(2)} ms estimated</span>
+            </div>
+            <details>
+              <summary>
+                <ListOrdered size={15} />
+                Packet details and hop timeline
+              </summary>
+              <div className="packet-meta">
+                <span>
+                  {source?.ip ?? '—'} → {destination?.ip ?? '—'}
+                </span>
+                <span>
+                  {result.request.protocol}
+                  {result.request.port ? '/' + result.request.port : ''} · {result.request.bytes}{' '}
+                  bytes
+                </span>
+                <span>
+                  VLAN {source?.vlans[0] ?? '—'} → {destination?.vlans[0] ?? 'WAN'}
+                </span>
+                {result.rule && <span>Rule · {result.rule}</span>}
+                {result.nat && <span>Source NAT applied</span>}
+              </div>
+              <ol className="hop-list">
+                {result.hops.map((hop, index) => {
+                  const device = topology.devices.find((d) => d.id === hop.device)
+                  return (
+                    <li key={index} className={index === hopIndex ? 'current' : ''}>
+                      <span>{index + 1}</span>
+                      <button onClick={() => state.select(hop.device)}>{device?.name}</button>
+                      <span>{hop.detail}</span>
+                      <b className={hop.action}>{hop.action}</b>
+                    </li>
+                  )
+                })}
+              </ol>
+            </details>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+export function EventLogs() {
+  const { history, topology } = useSimulator()
+  return (
+    <section className="panel event-panel" aria-label="Simulation event log">
+      <div className="panel-head">
+        <div className="panel-heading">
+          <span className="panel-icon">
+            <Terminal size={17} />
+          </span>
+          <div>
+            <h2>Event log</h2>
+            <p>Latest simulated packet outcomes</p>
+          </div>
+        </div>
+        <span className="panel-meta">{history.length} entries</span>
+      </div>
+      {history.length ? (
+        <div className="event-list">
+          {history.map(({ result, time }, i) => (
+            <div className="event-row" key={time + '-' + i}>
+              <ArrowDownLeft size={15} />
+              <time dateTime={new Date(time).toISOString()}>
+                {new Date(time).toLocaleTimeString([], { hour12: false })}
+              </time>
+              <span>
+                {topology.devices.find((d) => d.id === result.request.source)?.name ??
+                  result.request.source}{' '}
+                →{' '}
+                {topology.devices.find((d) => d.id === result.request.destination)?.name ??
+                  result.request.destination}
+              </span>
+              <strong className={result.status}>{statusLabels[result.status]}</strong>
+              <small>{result.reason}</small>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="event-empty">
+          Send a packet or launch a scenario to record your first event.
+        </p>
+      )}
+    </section>
+  )
+}

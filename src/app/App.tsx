@@ -1,0 +1,335 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import {
+  Activity,
+  ArrowDownUp,
+  Box,
+  ChevronDown,
+  CircleDot,
+  Cpu,
+  FlaskConical,
+  Grid2X2,
+  Layers3,
+  Maximize,
+  Minimize,
+  Monitor,
+  Network,
+  Radio,
+  RotateCcw,
+  ScanLine,
+  Settings2,
+  Shield,
+  TimerReset,
+  Wifi,
+  type LucideIcon,
+} from 'lucide-react'
+import { CampusView } from '../components/CampusView'
+import { Inspector } from '../components/Inspector'
+import { EventLogs, SimulationLab } from '../components/SimulationLab'
+import { IconButton } from '../components/ui'
+import { scenarios } from '../simulation/scenarios'
+import { hopDuration, useSimulator, type DisplayMode, type View } from '../stores/simulator'
+
+const TrafficChart = lazy(() => import('../components/TrafficChart'))
+
+const navigation: {
+  id: View
+  title: string
+  icon: LucideIcon
+  section: 'workspace' | 'simulation'
+}[] = [
+  { id: 'overview', title: 'Overview', icon: Grid2X2, section: 'workspace' },
+  { id: 'building', title: '3D building', icon: Box, section: 'workspace' },
+  { id: 'topology', title: 'Topology', icon: Network, section: 'workspace' },
+  { id: 'vlan', title: 'VLANs', icon: Layers3, section: 'workspace' },
+  { id: 'wlan', title: 'Wireless', icon: Wifi, section: 'workspace' },
+  { id: 'firewall', title: 'Firewall', icon: Shield, section: 'simulation' },
+  { id: 'traffic', title: 'Traffic', icon: Activity, section: 'simulation' },
+  { id: 'lab', title: 'Packet lab', icon: FlaskConical, section: 'simulation' },
+  { id: 'settings', title: 'Settings', icon: Settings2, section: 'simulation' },
+]
+
+const modes: { id: DisplayMode; label: string; thai: string; icon: LucideIcon }[] = [
+  { id: 'interactive', label: 'Interactive', thai: 'ทดลองส่งแพ็กเก็ตด้วยตัวเอง', icon: ScanLine },
+  { id: 'auto', label: 'Auto exhibition', thai: 'เล่นเดโมและหมุนอาคารอัตโนมัติ', icon: TimerReset },
+  { id: 'presentation', label: 'Presentation', thai: 'นำเสนอแบบเต็มจอ', icon: Monitor },
+]
+
+function Metrics() {
+  const topology = useSimulator((s) => s.topology)
+  const counts = useSimulator((s) => s.counts)
+  const devices = topology.devices.filter((device) => device.type !== 'internet')
+  const online = devices.filter((device) => device.status === 'online').length
+  const wireless = devices.filter(
+    (device) => device.ssid && device.connectedDevices.length && device.status !== 'offline',
+  ).length
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0)
+  const metrics = [
+    {
+      title: 'Network devices',
+      value: devices.length,
+      icon: Cpu,
+      color: 'cyan',
+      detail: online + ' online · ' + (devices.length - online) + ' offline',
+    },
+    {
+      title: 'Active VLANs',
+      value: topology.vlans.filter(({ id }) =>
+        topology.links.some(({ vlans, enabled }) => enabled && vlans.includes(id)),
+      ).length,
+      icon: Layers3,
+      color: 'purple',
+      detail: 'Campus-wide segmentation',
+    },
+    {
+      title: 'Access points',
+      value: devices.filter((d) => d.type === 'access-point').length,
+      icon: Radio,
+      color: 'blue',
+      detail: wireless + ' connected clients',
+    },
+    {
+      title: 'Simulated packets',
+      value: total,
+      icon: ArrowDownUp,
+      color: 'green',
+      detail: counts.delivered + ' delivered · ' + counts.blocked + ' blocked',
+    },
+  ]
+  return (
+    <section className="metrics" aria-label="Campus network metrics">
+      {metrics.map(({ title, value, icon: Icon, color, detail }) => (
+        <article className="metric" key={title}>
+          <div className="metric-top">
+            <span>{title}</span>
+            <span className={'metric-icon ' + color}>
+              <Icon size={17} />
+            </span>
+          </div>
+          <strong>{value}</strong>
+          <p>{detail}</p>
+        </article>
+      ))}
+    </section>
+  )
+}
+
+function usePlayback() {
+  const mode = useSimulator((s) => s.mode)
+  const playback = useSimulator((s) => s.playback),
+    index = useSimulator((s) => s.hopIndex)
+  const start = useSimulator((s) => s.hopStart),
+    elapsed = useSimulator((s) => s.elapsed)
+  const speed = useSimulator((s) => s.speed),
+    scenario = useSimulator((s) => s.activeScenario)
+  useEffect(() => {
+    if (playback !== 'playing') return
+    const remaining = Math.max(0, (hopDuration - elapsed) / speed - (performance.now() - start))
+    const timer = window.setTimeout(() => useSimulator.getState().next(), remaining)
+    return () => window.clearTimeout(timer)
+  }, [playback, index, start, elapsed, speed])
+
+  useEffect(() => {
+    if (mode !== 'auto' || (playback !== 'complete' && playback !== 'idle')) return
+    const id = (scenarios.findIndex((item) => item.id === scenario) + 1) % scenarios.length
+    const timer = window.setTimeout(
+      () => useSimulator.getState().run(scenarios[id].id),
+      playback === 'idle' ? 450 : 2400,
+    )
+    return () => window.clearTimeout(timer)
+  }, [mode, playback, scenario])
+}
+
+export function App() {
+  usePlayback()
+  const view = useSimulator((s) => s.view),
+    setView = useSimulator((s) => s.setView),
+    mode = useSimulator((s) => s.mode)
+  const setMode = useSimulator((s) => s.setMode),
+    reset = useSimulator((s) => s.reset)
+  const [full, setFull] = useState(false)
+  const [fullscreenError, setFullscreenError] = useState(false)
+  const [mobileNav, setMobileNav] = useState(false)
+  const app = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const changed = () => setFull(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', changed)
+    return () => document.removeEventListener('fullscreenchange', changed)
+  }, [])
+  async function toggleFullscreen(enable = !document.fullscreenElement) {
+    try {
+      if (enable && !document.fullscreenElement) await app.current?.requestFullscreen()
+      else if (!enable && document.fullscreenElement) await document.exitFullscreen()
+      setFullscreenError(false)
+    } catch {
+      setFullscreenError(true)
+    }
+  }
+  function activateMode(id: DisplayMode) {
+    if (id === mode) return
+    setMode(id)
+    app.current?.scrollTo({ top: 0 })
+    window.scrollTo({ top: 0 })
+    if (id === 'auto') {
+      useSimulator.getState().setScene({ floor: 0 })
+      useSimulator.getState().setCamera('iso')
+      useSimulator.getState().run(scenarios[0].id)
+    }
+    if (id === 'presentation') void toggleFullscreen(true)
+    else if (mode === 'presentation' && full) void toggleFullscreen(false)
+  }
+  function navigate(id: View) {
+    setView(id)
+    setMobileNav(false)
+    if (id === 'lab' || id === 'traffic') {
+      window.setTimeout(
+        () =>
+          document
+            .getElementById(id === 'lab' ? 'simulation-lab' : 'traffic-view')
+            ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+        50,
+      )
+    } else window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  return (
+    <div className={'app mode-' + mode} ref={app}>
+      <header className="app-header">
+        <button
+          className="brand"
+          onClick={() => {
+            activateMode('interactive')
+            navigate('overview')
+          }}
+          aria-label="MikroTik 3D Network Simulator overview"
+        >
+          <span className="brand-icon">
+            <Network size={23} strokeWidth={2.1} />
+          </span>
+          <span>
+            <b>MikroTik</b>
+            <small>3D NETWORK SIMULATOR</small>
+          </span>
+        </button>
+        <div className="head-context">
+          <span />
+          University Open House
+        </div>
+        <div className="header-actions">
+          <span className="simulation-badge">
+            <i className="status-dot" />
+            Simulation mode
+          </span>
+          <IconButton
+            icon={RotateCcw}
+            label="Reset simulation"
+            onClick={() => {
+              reset()
+              if (full) void toggleFullscreen(false)
+            }}
+          />
+          <IconButton
+            icon={full ? Minimize : Maximize}
+            label={full ? 'Exit fullscreen' : 'Enter fullscreen'}
+            onClick={() => void toggleFullscreen()}
+          />
+          <button
+            className="mobile-toggle"
+            onClick={() => setMobileNav(!mobileNav)}
+            aria-expanded={mobileNav}
+          >
+            Menu <ChevronDown size={15} />
+          </button>
+        </div>
+      </header>
+      <div className="layout">
+        <aside className={'sidebar' + (mobileNav ? ' mobile-open' : '')}>
+          <nav aria-label="Dashboard navigation">
+            {(['workspace', 'simulation'] as const).map((section) => (
+              <div key={section} className="nav-section">
+                <span>{section}</span>
+                {navigation
+                  .filter((entry) => entry.section === section)
+                  .map(({ id, title, icon: Icon }) => (
+                    <button
+                      key={id}
+                      aria-current={view === id ? 'page' : undefined}
+                      onClick={() => navigate(id)}
+                      className={view === id ? 'chosen' : ''}
+                    >
+                      <Icon size={17} />
+                      {title}
+                    </button>
+                  ))}
+              </div>
+            ))}
+          </nav>
+          <div className="sidebar-status">
+            <span className="local-icon">
+              <CircleDot size={15} />
+            </span>
+            <div>
+              <strong>Local simulator</strong>
+              <span>Offline ready</span>
+            </div>
+          </div>
+        </aside>
+        <main className="dashboard">
+          <div className="dashboard-heading">
+            <div>
+              <div className="eyebrow">
+                <span /> CAMPUS NETWORK LAB
+              </div>
+              <h1>Campus network</h1>
+              <p>Explore how data moves through a four-story campus.</p>
+            </div>
+            <div className="segmented mode-controls" aria-label="Exhibition mode">
+              {modes.map(({ id, label, thai, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => activateMode(id)}
+                  className={mode === id ? 'chosen' : ''}
+                  title={thai}
+                  aria-pressed={mode === id}
+                >
+                  <Icon size={15} />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {fullscreenError && (
+            <div className="inline-warning" role="status">
+              Browser fullscreen is unavailable. The presentation layout is active.
+            </div>
+          )}
+          {mode === 'auto' && (
+            <div className="exhibition-notice">
+              <Activity size={15} />
+              <strong>Auto exhibition</strong>
+              <span lang="th">ระบบกำลังสาธิตอัตโนมัติ</span>
+              <button className="secondary" onClick={() => activateMode('interactive')}>
+                Take control
+              </button>
+            </div>
+          )}
+          <Metrics />
+          <div className="work-grid">
+            <CampusView />
+            <Inspector />
+          </div>
+          <SimulationLab />
+          <div id="traffic-view">
+            {view === 'traffic' && (
+              <Suspense fallback={null}>
+                <TrafficChart />
+              </Suspense>
+            )}
+            <EventLogs />
+          </div>
+          <footer className="page-footer">
+            MikroTik 3D Network Simulator <span>University Open House · Offline simulation</span>
+          </footer>
+        </main>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,52 @@
+# Delivery report
+
+## Result
+
+The local Simulation MVP includes the four-floor WebGL campus, 104 campus devices, seven VLANs, eight access points, six exhibition scenarios, packet inspection and three Open House layouts. The production build is under `dist/`. Run the local preview as described in the [README](../README.md) and use the [demo guide](DEMO_GUIDE.md) for the presentation.
+
+## Development phases
+
+| Phase                 | Implemented                                                     | Main files                                                                                      | Verification                                                                              |
+| --------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Foundation            | React dashboard, local startup and strict typing                | `package.json`, `src/app`, `src/styles`                                                         | Clean install resolved from the lockfile, typecheck, lint, desktop and mobile render      |
+| 3D building           | Four floors, rooms, furniture, walls, floor and camera controls | `src/scene/building.tsx`, `src/scene/NetworkScene.tsx`                                          | WebGL floor count, floor selection, camera and WebGL fallback browser checks              |
+| Topology              | 104 devices, interface graph, inspectors and VLAN filters       | `src/config`, `src/components/Inspector.tsx`, `src/scene/deviceModels.tsx`                      | Inventory, link, interface, device and filter tests                                       |
+| Packet engine         | Switching, PVIDs, trunks, routing, firewall, NAT and faults     | `src/simulation/engine.ts`, `src/simulation/firewall.ts`                                        | Route, tag, gateway, allowed/blocked service and outage tests                             |
+| Wireless and playback | Association, RF calculation, hop animation and exhibit modes    | `src/simulation/wireless.ts`, `src/scene/networkLayers.tsx`, `src/components/SimulationLab.tsx` | RF calculations, scenario outcomes, playback, all exhibit modes                           |
+| Build and rehearsal   | Testing, local production preview and guides                    | `tests`, `docs`, `vite.config.ts`                                                               | Production browser load, remote requests denied and inspected, completed automated checks |
+
+## Checks run
+
+- `npm ci --offline --no-audit --no-fund` completed in a separate clean directory using the cached packages and committed lockfile.
+- `npm run lint` and `npm run typecheck` passed.
+- `npm run test` passed 27 tests.
+- `npm run build` passed. Vite emitted a size notice for the separate Three.js chunk (about 719 kB minified and 189 kB gzip).
+- `npm run test:browser` passed three production Chrome checks covering desktop, mobile and WebGL fallback. The desktop check exercised all six presets, offline requests, playback, Auto Exhibition and fullscreen. It reported no browser errors and no non-local requests.
+
+- A separate Full HD Chrome session at 1920 × 1080 completed two full Auto Exhibition cycles and wrapped to the first scenario again in 57 seconds at 2× playback. Remote requests were disabled and the session reported no browser errors.
+
+## Project structure
+
+```text
+src/
+  app/          React entry layout and playback scheduling
+  components/   Inspector, controls, topology, packet lab and chart
+  config/       Campus data and derived topology
+  providers/    Shared, simulation and live provider interfaces
+  scene/        Three.js geometry, devices, labels and packet movement
+  simulation/   Packet engine, policy, RF model and demo presets
+  stores/       Zustand application state
+  styles/       Dashboard and exhibition layouts
+  types/        Shared network models
+tests/          Vitest, React Testing Library and Playwright
+docs/           Guides, architecture, test plan and screenshots
+dist/           Generated local production build
+```
+
+## Performance and limitations
+
+The desktop Chrome smoke run at 1440 × 900 observed about 145 requestAnimationFrame callbacks per second on the development machine. This diagnostic describes the browser loop in that environment. The actual venue display, GPU and extended-run performance still need rehearsal.
+
+The educational RF and timing values are estimates. The app provides a device outage and a trunk fault toggle. DHCP DORA, automatic roaming, congestion and RouterOS connection testing are deferred. The MikroTik provider reports disconnected with no live metrics and is ready for a future read-only server integration. No real router or credentials are required.
+
+Future work includes venue calibration, additional lab scenarios and a verified read-only RouterOS provider.

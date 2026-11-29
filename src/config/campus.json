@@ -1,0 +1,156 @@
+{
+  "building": {
+    "id": "campus",
+    "width": 36,
+    "depth": 24,
+    "floorHeight": 4
+  },
+  "floors": [
+    {
+      "id": 1,
+      "name": "Network Operations",
+      "short": "Operations",
+      "thai": "ส่วนบริการและห้องเซิร์ฟเวอร์",
+      "rooms": ["Server Room", "Student Services", "Reception", "Lobby", "Public Seating"],
+      "color": "#36d9ec",
+      "desktop": 5,
+      "laptop": 2,
+      "mobile": 6,
+      "printer": 1,
+      "wiredVlan": 30,
+      "wirelessVlan": 10
+    },
+    {
+      "id": 2,
+      "name": "Computer Laboratories",
+      "short": "Computer Labs",
+      "thai": "ห้องปฏิบัติการคอมพิวเตอร์",
+      "rooms": ["Computer Lab A", "Computer Lab B", "Classroom A", "Classroom B", "Study Area"],
+      "color": "#49dec6",
+      "desktop": 21,
+      "laptop": 8,
+      "mobile": 10,
+      "printer": 1,
+      "wiredVlan": 20,
+      "wirelessVlan": 20
+    },
+    {
+      "id": 3,
+      "name": "Faculty & Staff",
+      "short": "Faculty & Staff",
+      "thai": "สำนักงานอาจารย์และบุคลากร",
+      "rooms": [
+        "Research Lab",
+        "Faculty Office",
+        "Staff Office",
+        "Meeting Room",
+        "Student Workspace"
+      ],
+      "color": "#53aefa",
+      "desktop": 7,
+      "laptop": 6,
+      "mobile": 5,
+      "printer": 1,
+      "wiredVlan": 30,
+      "wirelessVlan": 30
+    },
+    {
+      "id": 4,
+      "name": "Administration",
+      "short": "Administration",
+      "thai": "สำนักงานฝ่ายบริหาร",
+      "rooms": [
+        "Administration",
+        "Executive Office",
+        "Meeting Room",
+        "Conference Room",
+        "Admin Lounge"
+      ],
+      "color": "#a78aff",
+      "desktop": 7,
+      "laptop": 4,
+      "mobile": 3,
+      "printer": 1,
+      "wiredVlan": 40,
+      "wirelessVlan": 40
+    }
+  ],
+  "vlans": [
+    {
+      "id": 10,
+      "name": "Guest",
+      "color": "#f7b95c",
+      "subnet": "192.168.10.0/24",
+      "gateway": "192.168.10.1"
+    },
+    {
+      "id": 20,
+      "name": "Student",
+      "color": "#4bdea0",
+      "subnet": "192.168.20.0/24",
+      "gateway": "192.168.20.1"
+    },
+    {
+      "id": 30,
+      "name": "Staff",
+      "color": "#57a5ff",
+      "subnet": "192.168.30.0/24",
+      "gateway": "192.168.30.1"
+    },
+    {
+      "id": 40,
+      "name": "Admin",
+      "color": "#b18aff",
+      "subnet": "192.168.40.0/24",
+      "gateway": "192.168.40.1"
+    },
+    {
+      "id": 50,
+      "name": "Server",
+      "color": "#f68cbe",
+      "subnet": "192.168.50.0/24",
+      "gateway": "192.168.50.1"
+    },
+    {
+      "id": 60,
+      "name": "IoT",
+      "color": "#43d9da",
+      "subnet": "192.168.60.0/24",
+      "gateway": "192.168.60.1"
+    },
+    {
+      "id": 99,
+      "name": "Management",
+      "color": "#9babbe",
+      "subnet": "192.168.99.0/24",
+      "gateway": "192.168.99.1"
+    }
+  ],
+  "wireless": [
+    {
+      "ssid": "KU-Guest",
+      "vlan": 10,
+      "bands": [2.4, 5]
+    },
+    {
+      "ssid": "KU-Student",
+      "vlan": 20,
+      "bands": [2.4, 5]
+    },
+    {
+      "ssid": "KU-Staff",
+      "vlan": 30,
+      "bands": [2.4, 5]
+    },
+    {
+      "ssid": "KU-Admin",
+      "vlan": 40,
+      "bands": [5]
+    },
+    {
+      "ssid": "KU-IoT",
+      "vlan": 60,
+      "bands": [2.4]
+    }
+  ]
+}
