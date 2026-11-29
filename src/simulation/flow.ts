@@ -48,6 +48,8 @@ export function describeStep(hop: PacketHop, link?: NetworkLink) {
   if (hop.action === 'drop')
     return hop.detail.startsWith('Blocked by ') ? 'ไฟร์วอลล์บล็อกข้อมูลที่ MikroTik' : 'หยุดข้อมูลที่จุดนี้'
   if (hop.action === 'deliver') return 'ข้อมูลถึงปลายทาง'
+  if (hop.action === 'route' && hop.detail.includes('Established reply'))
+    return 'MikroTik ส่งคำตอบกลับตามการเชื่อมต่อเดิม'
   if (hop.action === 'route' && hop.detail.includes('destination NAT'))
     return 'MikroTik เปลี่ยน IP ปลายทางไปยังเซิร์ฟเวอร์ที่เปิดให้บริการ'
   if (hop.action === 'route')

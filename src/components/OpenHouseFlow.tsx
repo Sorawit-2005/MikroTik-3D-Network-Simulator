@@ -140,8 +140,17 @@ export function VlanKey({ all = false }: { all?: boolean }) {
 }
 
 export function FlowPanel() {
-  const { result, topology, activeScenario, hopIndex, playback, select, setInspector, setScene } =
-    useSimulator()
+  const {
+    result,
+    topology,
+    activeScenario,
+    hopIndex,
+    playback,
+    mode,
+    select,
+    setInspector,
+    setScene,
+  } = useSimulator()
   const list = useRef<HTMLOListElement>(null)
   useEffect(() => {
     const container = list.current
@@ -242,6 +251,22 @@ export function FlowPanel() {
       </ol>
       {isComplete && <p className="flow-reason">{result.reason}</p>}
       <div className="flow-actions">
+        {mode === 'interactive' && isComplete && result.status === 'delivered' && (
+          <button
+            className="primary"
+            onClick={() => {
+              select(result.request.destination)
+              setInspector('mailbox')
+              requestAnimationFrame(() =>
+                document
+                  .getElementById('campus-information')
+                  ?.scrollIntoView?.({ block: 'nearest' }),
+              )
+            }}
+          >
+            เปิดกล่องของผู้รับ
+          </button>
+        )}
         <button className="secondary" onClick={() => revealRoute(setScene)}>
           ดูเส้นทางทุกชั้น
         </button>

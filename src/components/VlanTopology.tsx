@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -76,18 +76,14 @@ export function VlanTopology({ vlan }: { vlan: number }) {
 function VlanBranches({ report }: { report: VlanReport }) {
   const send = useSimulator((s) => s.send)
   const inspect = useSimulator((s) => s.select)
-  const [floor, setFloor] = useState(0)
-  const [selected, setSelected] = useState('')
+  const { floor, device: selected } = useSimulator((s) => s.diagram)
+  const setFloor = useSimulator((s) => s.setDiagramFloor)
+  const map = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (map.current) map.current.scrollTop = 0
+  }, [floor, report.vlan.id])
   const routeCard = useRef<HTMLElement>(null)
-  const onFloor = report.devices.filter((device) => !floor || device.floor === floor)
-  const active =
-    report.devices.find(({ id }) => id === selected) ??
-    onFloor.find(
-      (device) =>
-        device.ipVlan === report.vlan.id &&
-        ['desktop', 'laptop', 'smartphone', 'server', 'printer'].includes(device.type),
-    ) ??
-    onFloor[0]
+  const active = report.devices.find(({ id }) => id === selected)
   const devices = new Map(report.devices.map((device) => [device.id, device]))
   const links = new Map(report.links.map((link) => [link.id, link]))
   const core = report.devices.find(({ type }) => type === 'core-switch')
@@ -99,7 +95,6 @@ function VlanBranches({ report }: { report: VlanReport }) {
         className={'vlan-map-node' + (device.id === active?.id ? ' chosen' : '')}
         aria-pressed={device.id === active?.id}
         onClick={() => {
-          setSelected(device.id)
           inspect(device.id)
           if (window.innerWidth <= 740)
             requestAnimationFrame(() => routeCard.current?.scrollIntoView({ block: 'nearest' }))
@@ -120,7 +115,11 @@ function VlanBranches({ report }: { report: VlanReport }) {
     scrollToCampus()
   }
   return (
-    <div className="vlan-map" style={{ '--map-vlan': report.vlan.color } as React.CSSProperties}>
+    <div
+      className="vlan-map"
+      ref={map}
+      style={{ '--map-vlan': report.vlan.color } as React.CSSProperties}
+    >
       <div className="vlan-map-head">
         <div>
           <strong>
@@ -135,14 +134,11 @@ function VlanBranches({ report }: { report: VlanReport }) {
           <select
             aria-label="VLAN diagram floor"
             value={floor}
-            onChange={({ target }) => {
-              setFloor(Number(target.value))
-              setSelected('')
-            }}
+            onChange={({ target }) => setFloor(Number(target.value))}
           >
             <option value={0}>ทุกชั้น</option>
             {floors.map(({ id, thai }) => (
-              <option key={id} value={id}>
+              <option key={id} value={id} disabled={!report.devices.some((d) => d.floor === id)}>
                 F{id} · {thai}
               </option>
             ))}

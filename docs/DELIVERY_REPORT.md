@@ -2,7 +2,14 @@
 
 ## Result
 
-The local Simulation MVP includes the four-floor WebGL campus, 104 campus devices, seven VLANs, eight access points, six exhibition scenarios, packet inspection and three Open House layouts. The production build is under `dist/`. Run the local preview as described in the [README](../README.md) and use the [demo guide](DEMO_GUIDE.md) for the presentation.
+The Open Home exhibit includes a four-floor WebGL campus, 104 campus devices, an external endpoint, seven VLANs, eight access points and eight Auto scenarios. Visitors can send a message, inspect its delivery and reply from the destination device. The browser-hosted edition is under `dist/`. The portable edition is `dist/Open-Home.html`. See the [demo guide](DEMO_GUIDE.md) for booth controls.
+
+## November 30 booth rehearsal
+
+- Passed type checking, lint, the production build, 45 Vitest checks and 13 Chrome browser checks. One data-driven test delivered a unique message from each of the 105 endpoints and returned a reply to each one. Replaying a packet kept a single delivery record.
+- Repeated both WAN tests from VLAN 20, floor 2, Student Phone 2.1 and returned to the same map selection. Changing the inspector selection updated the route. Switching floors after scrolling on a 390 px screen brought the WAN origin back into view.
+- Opened the delivered HTML directly from disk in Chrome with network access disabled at 1366 × 768 and 390 × 844. Each session rendered WebGL, sent and replied to a Thai message, exported VLAN 20 and opened the traffic chart. Each loaded only the HTML file and reported zero browser errors.
+- At 1920 × 1080, the local preview showed all 105 IP labels and completed all eight Auto scenarios at 2× before returning to the first. The two intended firewall denials and six deliveries matched expectations. No external requests or browser errors were observed. These runs used the development machine.
 
 ## Development phases
 

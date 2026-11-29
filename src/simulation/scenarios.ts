@@ -112,6 +112,7 @@ export const vlanScenarios: Scenario[] = [
 export const allScenarios = [...scenarios, ...vlanScenarios]
 
 export const services = [
+  { label: 'ข้อความใน LAN · UDP 5000', id: 'message', protocol: 'UDP', port: 5000 },
   { label: 'HTTPS · TCP 443', id: 'https', protocol: 'TCP', port: 443 },
   { label: 'Ping · ICMP', id: 'ping', protocol: 'ICMP' },
   { label: 'HTTP · TCP 80', id: 'http', protocol: 'TCP', port: 80 },

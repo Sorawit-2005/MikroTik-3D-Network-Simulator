@@ -85,6 +85,7 @@ export interface PacketRequest {
   protocol: Protocol
   port?: number
   bytes: number
+  payload?: string
 }
 
 export interface PacketHop {
@@ -109,6 +110,7 @@ export interface PacketResult {
   nat?: boolean
   wanDestination?: string
   destinationNat?: { from: string; to: string }
+  establishedReply?: boolean
 }
 
 export const deviceKinds: Record<DeviceType, string> = {

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   Activity,
+  ArrowRight,
   ArrowDownUp,
   ArrowDownLeft,
   Box,
@@ -20,6 +21,7 @@ import {
   RotateCcw,
   ScanLine,
   Send,
+  Smartphone,
   Settings2,
   Shield,
   TimerReset,
@@ -29,7 +31,7 @@ import {
 import { CampusView } from '../components/CampusView'
 import { Inspector } from '../components/Inspector'
 import { EventLogs, SimulationLab } from '../components/SimulationLab'
-import { IconButton } from '../components/ui'
+import { focusComposer, IconButton, scrollToCampus } from '../components/ui'
 import { vlanNames } from '../simulation/flow'
 import { scenarios, vlanScenarios } from '../simulation/scenarios'
 import {
@@ -201,6 +203,7 @@ export function App() {
   function startWalkthrough(id: string) {
     navigate('building')
     useSimulator.getState().runDemo(id)
+    scrollToCampus()
   }
   function navigate(id: View) {
     if (useSimulator.getState().mode !== 'interactive') activateMode('interactive')
@@ -225,7 +228,8 @@ export function App() {
             ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
         50,
       )
-    } else window.scrollTo({ top: 0, behavior: 'smooth' })
+    } else if (id === 'topology') scrollToCampus()
+    else window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   return (
     <div className={'app mode-' + mode + (focus ? ' flow-focused' : '')} ref={app}>
@@ -282,12 +286,13 @@ export function App() {
           <nav aria-label="Dashboard navigation">
             {(['workspace', 'simulation'] as const).map((section) => (
               <div key={section} className="nav-section">
-                <span>{section}</span>
+                <span>{section === 'workspace' ? 'สำรวจเครือข่าย' : 'เครื่องมือทดลอง'}</span>
                 {navigation
                   .filter((entry) => entry.section === section)
                   .map(({ id, title, icon: Icon }) => (
                     <button
                       key={id}
+                      title={title}
                       aria-current={view === id ? 'page' : undefined}
                       onClick={() => navigate(id)}
                       className={view === id ? 'chosen' : ''}
@@ -310,13 +315,52 @@ export function App() {
           </div>
         </aside>
         <main className="dashboard">
-          <div className="dashboard-heading">
-            <div>
+          <div
+            className={
+              'dashboard-heading' +
+              (mode === 'interactive' && view === 'overview' ? ' exhibit-hero' : '')
+            }
+          >
+            <div className="heading-copy">
               <h1>
-                Campus network <span>ห้องทดลองเครือข่าย</span>
+                <small>Campus network</small> ห้องทดลองเครือข่าย
               </h1>
-              <p>ลองส่งข้อมูลจากคอมพิวเตอร์ แล้วดูว่า MikroTik พาข้อมูลไปถึงไหน</p>
+              <p>ตามข้อความจากมือถือ ผ่าน Wi-Fi และสวิตช์ ไปถึงคอมพิวเตอร์อีกเครื่องในตึก</p>
             </div>
+            {mode === 'interactive' && view === 'overview' && (
+              <button
+                className="entry-route"
+                onClick={() => {
+                  useSimulator.getState().compose('phone-2-1')
+                  focusComposer()
+                }}
+              >
+                <span className="entry-route-title">
+                  ลองส่งข้อความจากมือถือ <ArrowRight size={17} />
+                </span>
+                <span className="entry-diagram" aria-hidden="true">
+                  <span>
+                    <Smartphone />
+                    <small>มือถือ</small>
+                  </span>
+                  <i />
+                  <span>
+                    <Radio />
+                    <small>AP</small>
+                  </span>
+                  <i />
+                  <span>
+                    <Network />
+                    <small>สวิตช์</small>
+                  </span>
+                  <i />
+                  <span>
+                    <Monitor />
+                    <small>คอมพิวเตอร์</small>
+                  </span>
+                </span>
+              </button>
+            )}
             <div className="segmented mode-controls" aria-label="Exhibition mode">
               {modes.map(({ id, label, thai, icon: Icon }) => (
                 <button

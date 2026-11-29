@@ -23,7 +23,8 @@ import { signalAt } from '../simulation/wireless'
 import { MikroTikDataProvider } from '../providers/MikroTikDataProvider'
 import { useSimulator } from '../stores/simulator'
 import { deviceKinds, type Device, type Protocol, type Topology } from '../types/network'
-import { Switch, deviceIcons, scrollToCampusOnMobile } from './ui'
+import { Switch, deviceIcons, focusComposer, scrollToCampusOnMobile } from './ui'
+import { DeviceMailbox } from './DeviceMailbox'
 import { AddressDirectory } from './AddressDirectory'
 import { FlowPanel } from './OpenHouseFlow'
 
@@ -32,7 +33,8 @@ function DevicesPanel({ topology }: { topology: Topology }) {
   const select = useSimulator((s) => s.select)
   const setScene = useSimulator((s) => s.setScene)
   const toggleFailure = useSimulator((s) => s.toggleFailure)
-  const { setVlan, setRequest, request } = useSimulator()
+  const { setVlan, setRequest, request, inspector, setInspector, compose } = useSimulator()
+  const mail = inspector === 'mailbox'
   const [tab, setTab] = useState<'details' | 'ports'>('details')
   const device = topology.devices.find(({ id }) => id === selected)
   if (!device) return <p className="muted">Select a device in the campus model or topology.</p>
@@ -71,21 +73,45 @@ function DevicesPanel({ topology }: { topology: Topology }) {
       </div>
       <div className="inspector-tabs" aria-label="Device information">
         <button
-          aria-pressed={tab === 'details'}
-          className={tab === 'details' ? 'chosen' : ''}
-          onClick={() => setTab('details')}
+          aria-pressed={!mail && tab === 'details'}
+          className={!mail && tab === 'details' ? 'chosen' : ''}
+          onClick={() => {
+            setTab('details')
+            setInspector('device')
+          }}
         >
           Overview
         </button>
         <button
-          aria-pressed={tab === 'ports'}
-          className={tab === 'ports' ? 'chosen' : ''}
-          onClick={() => setTab('ports')}
+          aria-pressed={!mail && tab === 'ports'}
+          className={!mail && tab === 'ports' ? 'chosen' : ''}
+          onClick={() => {
+            setTab('ports')
+            setInspector('device')
+          }}
         >
           Interfaces <span>{device.interfaces.length}</span>
         </button>
+        <button
+          aria-pressed={mail}
+          className={mail ? 'chosen' : ''}
+          onClick={() => setInspector('mailbox')}
+        >
+          กล่องข้อมูล
+        </button>
       </div>
-      {tab === 'details' ? (
+      <button
+        className="compose-device secondary"
+        onClick={() => {
+          compose(selected)
+          focusComposer()
+        }}
+      >
+        ส่งข้อความจากเครื่องนี้
+      </button>
+      {mail ? (
+        <DeviceMailbox key={selected} device={selected} />
+      ) : tab === 'details' ? (
         <>
           <dl className="device-details">
             <div>

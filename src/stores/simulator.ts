@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { SimulationDataProvider } from '../providers/SimulationDataProvider'
 import { simulate } from '../simulation/engine'
+import { publishedHttps } from '../simulation/firewall'
 import { allScenarios, scenarios } from '../simulation/scenarios'
 import { defaultRf, type RfSettings } from '../simulation/wireless'
 import type { PacketRequest, PacketResult, Topology } from '../types/network'
@@ -19,6 +20,7 @@ export type View =
 export type CameraView = 'iso' | 'top' | 'front'
 export type DisplayMode = 'interactive' | 'auto' | 'presentation'
 export type Playback = 'idle' | 'playing' | 'paused' | 'stopped' | 'complete'
+type InspectorTab = 'device' | 'route' | 'mailbox'
 
 const provider = new SimulationDataProvider()
 const defaultScene = {
@@ -39,23 +41,39 @@ const defaultScene = {
 }
 export const initialRequest = { ...scenarios[0].request }
 export const hopDuration = 1080
+const initialDiagram = { vlan: 0, floor: 0, device: 'router' }
+
+function diagramFor(topology: Topology, vlan: number, floor = 0, preferred?: string) {
+  const members = topology.devices.filter(
+    (d) => (!vlan || d.vlans.includes(vlan)) && (!floor || d.floor === floor),
+  )
+  const device =
+    members.find((d) => d.id === preferred) ??
+    members.find((d) =>
+      ['desktop', 'laptop', 'smartphone', 'server', 'printer'].includes(d.type),
+    ) ??
+    members[0]
+  return { vlan, floor, device: device?.id ?? '' }
+}
 
 interface Simulator {
   view: View
   mode: DisplayMode
   autoAdvance: boolean
   scene: typeof defaultScene
+  diagram: typeof initialDiagram
   camera: CameraView
   cameraRevision: number
   cameraDevice: string
   selected: string
-  inspector: 'device' | 'route'
+  inspector: InspectorTab
   recorded: boolean
   rf: RfSettings
   offline: string[]
   restricted: boolean
   topology: Topology
   request: PacketRequest
+  replyTo: PacketResult | null
   activeScenario: string
   result: PacketResult | null
   history: { result: PacketResult; time: number }[]
@@ -69,10 +87,13 @@ interface Simulator {
   setMode(mode: DisplayMode): void
   setScene(scene: Partial<typeof defaultScene>): void
   setVlan(vlan: number): void
+  setDiagramFloor(floor: number): void
+  prepareReply(packet: PacketResult): void
+  compose(source: string): void
   send(request: PacketRequest): void
   setCamera(camera: CameraView, device?: string): void
   select(id: string): void
-  setInspector(inspector: 'device' | 'route'): void
+  setInspector(inspector: InspectorTab): void
   setRf(patch: Partial<RfSettings>): void
   toggleFailure(id: string): void
   toggleRestriction(): void
@@ -141,6 +162,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
   mode: 'interactive',
   autoAdvance: false,
   scene: { ...defaultScene },
+  diagram: initialDiagram,
   camera: 'iso',
   cameraRevision: 0,
   cameraDevice: '',
@@ -151,12 +173,23 @@ export const useSimulator = create<Simulator>((set, get) => ({
   restricted: false,
   topology: provider.getTopology(),
   request: { ...initialRequest },
+  replyTo: null,
   activeScenario: '',
   history: [],
   counts: { ...counts },
   speed: 1,
   ...playbackDefaults,
-  setView: (view) => set({ view }),
+  setView: (view) =>
+    set((s) =>
+      view === 'topology'
+        ? {
+            view,
+            scene: { ...s.scene, vlan: s.diagram.vlan },
+            selected: s.diagram.device,
+            inspector: 'device',
+          }
+        : { view },
+    ),
   setMode: (mode) => {
     if (get().mode === 'auto' && mode === 'interactive') get().pause()
     set({ mode, autoAdvance: mode === 'auto' })
@@ -167,16 +200,47 @@ export const useSimulator = create<Simulator>((set, get) => ({
       cameraDevice: patch.floor === undefined ? s.cameraDevice : '',
     })),
   setVlan: (vlan) =>
-    set((s) => ({
-      scene: { ...s.scene, vlan, ...(vlan ? {} : { floor: 0, ipLabels: false }) },
-      ...(vlan ? {} : { camera: 'iso', cameraDevice: '', cameraRevision: s.cameraRevision + 1 }),
-      ...(s.activeScenario.startsWith('vlan-') && s.activeScenario !== 'vlan-' + vlan
-        ? { ...playbackDefaults, activeScenario: '', inspector: 'device' as const }
-        : {}),
-    })),
+    set((s) => {
+      const diagram =
+        vlan === s.diagram.vlan
+          ? s.diagram
+          : diagramFor(s.topology, vlan, 0, vlan ? undefined : s.selected)
+      return {
+        diagram,
+        ...(s.view === 'topology'
+          ? { selected: diagram.device, inspector: 'device' as const }
+          : {}),
+        scene: { ...s.scene, vlan, ...(vlan ? {} : { floor: 0, ipLabels: false }) },
+        ...(vlan ? {} : { camera: 'iso', cameraDevice: '', cameraRevision: s.cameraRevision + 1 }),
+        ...(s.activeScenario.startsWith('vlan-') && s.activeScenario !== 'vlan-' + vlan
+          ? { ...playbackDefaults, activeScenario: '', inspector: 'device' as const }
+          : {}),
+      }
+    }),
+  setDiagramFloor: (floor) =>
+    set((s) => {
+      const diagram = diagramFor(s.topology, s.diagram.vlan, floor, s.selected)
+      return { diagram, selected: diagram.device, inspector: 'device' }
+    }),
   setCamera: (camera, cameraDevice = '') =>
     set((s) => ({ camera, cameraDevice, cameraRevision: s.cameraRevision + 1 })),
-  select: (selected) => set({ selected, inspector: 'device' }),
+  select: (selected) =>
+    set((s) => {
+      const device = s.topology.devices.find((d) => d.id === selected)
+      if (!device) return s
+      if (s.view !== 'topology') return { selected, inspector: 'device' }
+      const vlan =
+        !s.diagram.vlan || device.vlans.includes(s.diagram.vlan)
+          ? s.diagram.vlan
+          : (device.vlans[0] ?? 0)
+      const floor = vlan && s.diagram.floor ? device.floor : 0
+      return {
+        selected,
+        inspector: 'device',
+        diagram: { vlan, floor, device: selected },
+        scene: { ...s.scene, vlan },
+      }
+    }),
   setInspector: (inspector) => set({ inspector }),
   setRf: (patch) =>
     set((s) => {
@@ -208,12 +272,59 @@ export const useSimulator = create<Simulator>((set, get) => ({
     set((s) => ({
       ...playbackDefaults,
       request: { ...s.request, ...patch },
+      replyTo: ['source', 'destination', 'port', 'protocol'].some((key) => key in patch)
+        ? null
+        : s.replyTo,
       activeScenario: '',
       inspector: 'device',
     })),
+  compose: (source) => {
+    const s = get()
+    const device = s.topology.devices.find((d) => d.id === source)
+    if (!device) return
+    const wan = device.type === 'internet'
+    const peers = s.topology.devices.filter(
+      (d) => d.id !== source && d.vlans[0] === device.vlans[0],
+    )
+    const destination = wan
+      ? publishedHttps.device
+      : (peers.find((d) => d.status !== 'offline') ?? peers[0])?.id
+    if (!destination) return
+    s.setMode('interactive')
+    s.setRequest({
+      source,
+      destination,
+      protocol: wan ? 'TCP' : 'UDP',
+      port: wan ? publishedHttps.port : 5000,
+      bytes: 64,
+      payload: '',
+    })
+    s.setView('lab')
+  },
+  prepareReply: (packet) =>
+    set((s) => {
+      if (packet.status !== 'delivered' || !s.history.some(({ result }) => result === packet))
+        return s
+      return {
+        ...playbackDefaults,
+        view: 'lab',
+        mode: 'interactive',
+        autoAdvance: false,
+        inspector: 'device',
+        activeScenario: '',
+        replyTo: packet,
+        request: {
+          source: packet.request.destination,
+          destination: packet.request.source,
+          protocol: packet.request.protocol,
+          port: packet.request.port,
+          bytes: packet.request.bytes,
+        },
+      }
+    }),
   send: (request) => {
     const state = get()
-    state.setRequest(request)
+    state.setRequest({ payload: undefined, port: undefined, ...request })
     state.setView('building')
     state.run(undefined, true)
   },
@@ -221,11 +332,17 @@ export const useSimulator = create<Simulator>((set, get) => ({
     set((s) => {
       const scenario = allScenarios.find(({ id }) => id === scenarioId)
       const request = scenario?.request ?? s.request
-      const result = simulate(s.topology, request)
+      const replyTo =
+        !scenario && s.history.some(({ result }) => result === s.replyTo) ? s.replyTo : null
+      const result = simulate(s.topology, request, replyTo)
       const focus = focusDemo ? demoView(s, result, scenario?.vlan) : {}
       return {
         ...focus,
+        ...(scenario?.vlan && scenario.vlan !== s.diagram.vlan
+          ? { diagram: diagramFor(s.topology, scenario.vlan) }
+          : {}),
         request,
+        replyTo,
         activeScenario: scenario?.id ?? '',
         result,
         hopIndex: 0,
@@ -319,7 +436,9 @@ export const useSimulator = create<Simulator>((set, get) => ({
       selected: selection,
       inspector: 'device',
       scene: { ...defaultScene },
+      diagram: initialDiagram,
       request: { ...initialRequest },
+      replyTo: null,
       activeScenario: '',
       history: [],
       counts: { ...counts },

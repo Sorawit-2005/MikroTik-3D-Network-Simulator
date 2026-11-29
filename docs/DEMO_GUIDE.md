@@ -2,6 +2,8 @@
 
 ## Before doors open
 
+**สำหรับเครื่องประจำบูธ** เปิดไฟล์ `Open-Home.html` ใน Chrome หรือ Edge ได้โดยตรง ไฟล์นี้รวมฟอนต์และฉาก 3D ไว้แล้ว ใช้ **Presentation** สำหรับจอใหญ่ และ **Reset simulation** เพื่อคืนค่าอุปกรณ์พร้อมล้างข้อความก่อนเริ่มรอบใหม่
+
 Open PowerShell in the project folder. Run these commands before the offline rehearsal.
 
 ```powershell
@@ -14,10 +16,12 @@ Open [the local dashboard](http://127.0.0.1:4173/) in a browser with WebGL 2. Le
 
 ## Walk-up visitors
 
+ให้นักเรียนกด **ลองส่งข้อความจากมือถือ** พิมพ์ชื่อเล่นหรือคำทักทายแล้วกด **ส่งข้อมูล** เมื่อแพ็กเก็ตถึงคอมพิวเตอร์ให้กด **เปิดกล่องของผู้รับ** และ **ตอบกลับ** จากนั้นเปิดกล่องที่มือถือเพื่ออ่านคำตอบ นักเรียนเลือกอุปกรณ์อื่นเองได้ใน **Device inspector → ส่งข้อความจากเครื่องนี้** กล่องข้อมูลอ้างอิงแพ็กเก็ตที่เล่นจบ 50 รายการล่าสุดของแท็บนั้น
+
 1. On the first screen, compare **ลองออกอินเทอร์เน็ต** (outbound Internet), **ลองเข้าจากอินเทอร์เน็ต** (inbound HTTPS) and **ลองส่งในตึก** (local switching). The guided shortcuts frame their routes.
 2. Press **ดูเดโมอัตโนมัติ** to cycle through all eight cases. Follow the arrow along the colored path, then read the current Thai step and IP addresses in the route panel. The final outcome appears after playback reaches the final step.
 3. Use the playback dock to pause, step, replay or stop. Manual stepping keeps Auto paused even at the final hop. Use the focus icon to alternate between full campus lighting and the dimmed route view.
-4. Choose **เลือกเครื่องเอง** to use the Packet simulator. Select a source, destination and service, then press **Send packet**. The app clears the previous path if you edit the form and frames the new route when you send. Same-floor delivery zooms to that floor, while cross-floor and WAN paths show the campus.
+4. Choose **เลือกเครื่องเอง** to use the Packet simulator. Select a source, destination and service, then press **ส่งข้อมูล**. Same-floor delivery zooms to that floor, while cross-floor and WAN paths show the campus.
 5. Choose a VLAN on the first screen to play its scenario, or choose **ดูทุก VLAN** to clear the VLAN demo. Open **ผังและไฟล์ VLAN** to select a floor and device, inspect its path and try the simulated inbound or outbound HTTPS flow. The map supports JSON export for the selected VLAN or all VLANs. Press **ป้าย IP** to label devices in the scene. On a narrow screen, choose a floor for the labels or use **รายการ IP** to search the full inventory and jump to a device.
 
 ## Guided presentation

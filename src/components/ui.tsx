@@ -51,6 +51,13 @@ export function scrollToCampusOnMobile() {
   if (window.innerWidth <= 740) scrollToCampus()
 }
 
+export function focusComposer() {
+  requestAnimationFrame(() => {
+    document.getElementById('simulation-lab')?.scrollIntoView?.({ block: 'start' })
+    document.getElementById('packet-message')?.focus({ preventScroll: true })
+  })
+}
+
 export function Switch({
   label,
   checked,

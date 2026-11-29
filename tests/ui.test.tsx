@@ -42,7 +42,7 @@ describe('Campus dashboard', () => {
   it('UI-004 pauses and steps packet playback', async () => {
     render(<App />)
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Send packet' }))
+    await user.click(screen.getByRole('button', { name: 'ส่งข้อมูล · Send packet' }))
     await user.click(screen.getByRole('button', { name: 'Pause packet' }))
     expect(useSimulator.getState().playback).toBe('paused')
     await user.click(screen.getByRole('button', { name: 'Step one hop' }))

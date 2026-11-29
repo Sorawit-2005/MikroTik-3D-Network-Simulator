@@ -19,6 +19,8 @@ Open [the development dashboard](http://127.0.0.1:5173/) or the Local URL printe
 
 ## Production exhibit
 
+For a Windows booth, open the delivered **Open-Home.html** in Chrome or Edge. The file contains the complete simulator, fonts and 3D scene. To regenerate it from this checkout, run `npm.cmd run build:offline` and take `dist/Open-Home.html` to the venue. Each browser tab runs its own exhibit.
+
 ```powershell
 npm run build
 npm run preview -- --port 4173 --strictPort
@@ -30,6 +32,7 @@ Open [the exhibit dashboard](http://127.0.0.1:4173/) and leave the terminal runn
 
 - Four procedural floors with distinct room layouts, a campus entrance plaza, cutaway walls, exploded view, orbit and floor focus.
 - 104 campus devices, a separate Internet node, seven VLANs, eight APs and an inspector with PVID, trunk tags and neighbors.
+- **ลองส่งข้อความจากมือถือ** opens a working phone-to-PC message. Visitors can select any simulated address, send up to 512 UTF-8 bytes, open the receiver's mailbox and reply. The receiver only gets completed deliveries. **Reset simulation** clears the session for the next visitor.
 - Deterministic forwarding, simplified ARP, first-match firewall decisions and simulated source NAT. Playback shows the computed hops, including the drop point.
 - Estimated Wi-Fi heatmaps sampled every 0.25 m, with −67, −75 and −85 dBm contours, automatic floor focus when selecting an AP, and 2.4/5 GHz and attenuation controls.
 - One-click Thai demos for traffic inside the building, outbound Internet and inbound Internet. The 3D scene dims around the active route so the packet, direction and IP labels stand out. The playback toolbar can switch focus off.

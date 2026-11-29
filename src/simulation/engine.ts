@@ -115,7 +115,24 @@ export function wanLink(topo: Topology, gateway: Device, internet: Device) {
   })
 }
 
-export function simulate(topo: Topology, request: PacketRequest): PacketResult {
+export const payloadLimit = 512
+export const payloadBytes = (text: string) => new TextEncoder().encode(text).length
+
+export function simulate(
+  topo: Topology,
+  request: PacketRequest,
+  replyTo?: PacketResult | null,
+): PacketResult {
+  const earlier = replyTo?.request
+  const established =
+    replyTo?.status === 'delivered' &&
+    !!earlier &&
+    earlier.source === request.destination &&
+    earlier.destination === request.source &&
+    earlier.protocol === request.protocol &&
+    earlier.port === request.port &&
+    ['TCP', 'UDP', 'ICMP'].includes(request.protocol)
+  const responseRule = { id: 'Established reply', action: 'allow' } as const
   const hops: PacketHop[] = []
   const finish = (
     status: PacketResult['status'],
@@ -129,6 +146,7 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
     nat,
     request,
     hops,
+    ...(established ? { establishedReply: true } : {}),
     latency:
       Math.round(
         (hops.reduce((latency, hop) => {
@@ -148,6 +166,12 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
   if (source.id === destination.id) return finish('invalid', 'Choose two different devices.')
   if (!Number.isInteger(request.bytes) || request.bytes < 1 || request.bytes > 1500)
     return finish('invalid', 'Packet size must be 1–1500 bytes.')
+  if (
+    request.payload &&
+    (request.protocol === 'ARP' ||
+      payloadBytes(request.payload) > Math.min(request.bytes, payloadLimit))
+  )
+    return finish('invalid', 'Message exceeds packet capacity or uses an unsupported service.')
   if (!['ICMP', 'TCP', 'UDP', 'ARP', 'DHCP'].includes(request.protocol))
     return finish('invalid', 'Invalid packet protocol.')
   if (request.protocol === 'DHCP')
@@ -242,7 +266,7 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
     const wanDestination = publishedHttps.publicIp
     if (!wan) return { ...finish('unreachable', 'Inbound WAN path unavailable.'), wanDestination }
     append({ from: source, to: gateway, link: wan })
-    const rule = evaluateInbound(request, destVlan!)
+    const rule = established ? responseRule : evaluateInbound(request, destVlan!)
     if (rule.action === 'deny') {
       const reason = 'Blocked by ' + rule.id + ' at the MikroTik router.'
       hops.push({ device: gateway.id, action: 'drop', detail: reason })
@@ -267,12 +291,16 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
       device: destination.id,
       action: 'deliver',
       vlan: destVlan,
-      detail: 'Delivered to the published HTTPS service',
+      detail: established
+        ? 'Reply delivered to the original sender'
+        : 'Delivered to the published HTTPS service',
     })
     return {
       ...finish(
         'delivered',
-        'Inbound HTTPS delivered to the academic server after firewall allow and destination NAT.',
+        established
+          ? 'Reply returned through the existing NAT mapping to the original sender.'
+          : 'Inbound HTTPS delivered to the academic server after firewall allow and destination NAT.',
         rule.id,
       ),
       wanDestination,
@@ -295,7 +323,9 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
   const gateway = router!
   const gatewayError = walk(source, gateway, sourceVlan!)
   if (gatewayError) return gatewayError
-  const rule = evaluateFirewall(sourceVlan!, isInternet ? 'internet' : destVlan!, request)
+  const rule = established
+    ? responseRule
+    : evaluateFirewall(sourceVlan!, isInternet ? 'internet' : destVlan!, request)
   if (rule.action === 'deny') {
     const reason = 'Blocked by ' + rule.id + ' at the MikroTik router.'
     hops.push({ device: gateway.id, vlan: sourceVlan, action: 'drop', detail: reason })

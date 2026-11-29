@@ -15,6 +15,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { allScenarios, scenarios, services } from '../simulation/scenarios'
+import { payloadBytes, payloadLimit } from '../simulation/engine'
 import { useSimulator } from '../stores/simulator'
 import type { Device, PacketResult } from '../types/network'
 import { IconButton, scrollToCampus } from './ui'
@@ -39,7 +40,7 @@ function DevicePicker({
 }) {
   return (
     <label className="field-label">
-      {title}
+      {title === 'Source device' ? 'ต้นทาง' : 'ปลายทาง'} <small>{title}</small>
       <select aria-label={title} value={value} onChange={(event) => onChange(event.target.value)}>
         {[1, 2, 3, 4, 0].map((floor) => (
           <optgroup key={floor} label={floor ? 'Floor ' + floor : 'External network'}>
@@ -67,6 +68,10 @@ export function SimulationLab() {
   const currentScenario = allScenarios.find((s) => s.id === activeScenario)
   const candidates = topology.devices
   const sameDevice = request.source === request.destination
+  const size = payloadBytes(request.payload ?? '')
+  const messageService = request.protocol === 'UDP' && request.port === 5000
+  const missingMessage = messageService && !request.payload?.trim()
+  const oversize = size > payloadLimit
   const service = services.find(
     (s) => s.protocol === request.protocol && ('port' in s ? s.port : undefined) === request.port,
   )
@@ -79,7 +84,7 @@ export function SimulationLab() {
   }
   const run = (id?: string) => {
     if (mode === 'auto') state.setMode('interactive')
-    if (!id && sameDevice) return
+    if (!id && (sameDevice || missingMessage || oversize)) return
     state.setView('building')
     state.run(id, true)
     scrollToCampus()
@@ -93,7 +98,7 @@ export function SimulationLab() {
           </span>
           <div>
             <h2>Packet simulator</h2>
-            <p>Trace a virtual packet across the campus network.</p>
+            <p>เลือกเครื่อง พิมพ์ข้อความ แล้วตามดูว่าข้อมูลไปถึงไหน</p>
           </div>
         </div>
         <span className="panel-meta">
@@ -122,13 +127,18 @@ export function SimulationLab() {
             onChange={(destination) => edit({ destination })}
           />
           <label className="field-label">
-            Service
+            บริการ <small>Service</small>
             <select
+              aria-label="Service"
               value={service?.id ?? 'custom'}
               onChange={(event) => {
                 const next = services.find((s) => s.id === event.target.value)
                 if (next)
-                  edit({ protocol: next.protocol, port: 'port' in next ? next.port : undefined })
+                  edit({
+                    protocol: next.protocol,
+                    port: 'port' in next ? next.port : undefined,
+                    ...(next.protocol === 'ARP' ? { payload: undefined } : {}),
+                  })
               }}
             >
               <option value="custom" disabled>
@@ -141,11 +151,44 @@ export function SimulationLab() {
               ))}
             </select>
           </label>
-          <button className="primary send" type="submit" disabled={sameDevice}>
+          {request.protocol !== 'ARP' && (
+            <label className="payload-field" htmlFor="packet-message">
+              <span>
+                {state.replyTo ? 'ข้อความตอบกลับ' : 'ข้อความถึงผู้รับ'}{' '}
+                <small>{messageService ? '' : 'ใส่เพิ่มได้'}</small>
+              </span>
+              <input
+                id="packet-message"
+                value={request.payload ?? ''}
+                placeholder="เช่น สวัสดีจากชั้น 2"
+                autoComplete="off"
+                aria-invalid={oversize}
+                aria-describedby="payload-size"
+                onChange={({ target }) =>
+                  edit({ payload: target.value, bytes: Math.max(64, payloadBytes(target.value)) })
+                }
+              />
+              <small id="payload-size">
+                {size} / {payloadLimit} ไบต์
+              </small>
+            </label>
+          )}
+          <button
+            className="primary send"
+            aria-label="ส่งข้อมูล · Send packet"
+            type="submit"
+            disabled={sameDevice || missingMessage || oversize}
+          >
             <Send size={16} />
-            Send packet
+            ส่งข้อมูล
           </button>
         </form>
+        {state.replyTo && <p className="reply-note">ตอบกลับเครื่องที่ส่งแพ็กเก็ตนี้มา โดยใช้การเชื่อมต่อเดิม</p>}
+        {oversize && (
+          <p className="request-warning" role="status">
+            ข้อความยาวเกิน {payloadLimit} ไบต์ กรุณาย่อข้อความก่อนส่ง
+          </p>
+        )}
         {sameDevice && (
           <p className="request-warning" role="status">
             เลือกเครื่องต้นทางและปลายทางคนละเครื่องก่อนส่ง
