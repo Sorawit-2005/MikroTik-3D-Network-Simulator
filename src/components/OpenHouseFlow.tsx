@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowRight,
   FastForward,
+  Focus,
   Globe2,
   Hash,
   Pause,
@@ -18,7 +19,8 @@ import {
   outcomeThai,
   vlanNames,
 } from '../simulation/flow'
-import { scenarios } from '../simulation/scenarios'
+import { allScenarios } from '../simulation/scenarios'
+import { showFloor } from '../config/floorplan'
 import { useSimulator } from '../stores/simulator'
 import { IconButton } from './ui'
 
@@ -28,7 +30,10 @@ export function FlowControls() {
     result,
     playback,
     activeScenario,
-    run,
+    autoAdvance,
+    scene,
+    setScene,
+    runDemo,
     pause,
     play,
     next,
@@ -41,21 +46,24 @@ export function FlowControls() {
   const noun = presentation ? 'presentation' : 'flow'
   if (!result && !presentation) return null
   const canPlay = Boolean(result?.hops.length)
+  const canPause =
+    playback === 'playing' || (mode === 'auto' && autoAdvance && playback === 'complete')
   return (
     <div
       className="flow-controls"
+      data-label-obstruction
       aria-label={presentation ? 'Presentation controls' : 'Route playback'}
     >
       {presentation && (
         <select
           aria-label="Presentation scenario"
           value={activeScenario}
-          onChange={({ target }) => run(target.value)}
+          onChange={({ target }) => runDemo(target.value)}
         >
           <option value="" disabled>
             เลือกฉากสาธิต
           </option>
-          {scenarios.map(({ id, title, thai }) => (
+          {allScenarios.map(({ id, title, thai }) => (
             <option key={id} value={id}>
               {title} · {thai}
             </option>
@@ -63,10 +71,10 @@ export function FlowControls() {
         </select>
       )}
       <IconButton
-        icon={playback === 'playing' ? Pause : Play}
-        label={(playback === 'playing' ? 'Pause ' : 'Play ') + noun}
+        icon={canPause ? Pause : Play}
+        label={(canPause ? 'Pause ' : 'Play ') + noun}
         disabled={!canPlay}
-        onClick={playback === 'playing' ? pause : play}
+        onClick={canPause ? pause : play}
       />
       <IconButton
         icon={FastForward}
@@ -81,6 +89,15 @@ export function FlowControls() {
         disabled={!canPlay || playback === 'stopped'}
         onClick={stop}
       />
+      {canPlay && (
+        <IconButton
+          icon={Focus}
+          label="Focus active data"
+          aria-pressed={scene.flowFocus}
+          title="เน้นเส้นทางข้อมูลและลดแสงฉาก"
+          onClick={() => setScene({ flowFocus: !scene.flowFocus })}
+        />
+      )}
       <select
         aria-label={presentation ? 'Presentation speed' : 'Flow speed'}
         value={speed}
@@ -115,7 +132,7 @@ export function VlanKey({ all = false }: { all?: boolean }) {
       {wan && (
         <span style={{ '--vlan': '#a5eefc' } as React.CSSProperties}>
           <i aria-hidden="true" />
-          WAN <b>ออกอินเทอร์เน็ต</b>
+          WAN <b>{result?.wanDestination ? 'เข้าจากอินเทอร์เน็ต' : 'ออกอินเทอร์เน็ต'}</b>
         </span>
       )}
     </div>
@@ -141,7 +158,14 @@ export function FlowPanel() {
   if (!result) return null
   const source = topology.devices.find(({ id }) => id === result.request.source)
   const destination = topology.devices.find(({ id }) => id === result.request.destination)
-  const heading = flowIntros[activeScenario] ?? 'ติดตามเส้นทางข้อมูลจากเครื่องต้นทางไปยังปลายทาง'
+  const heading =
+    flowIntros[activeScenario] ??
+    allScenarios.find(({ id }) => id === activeScenario)?.thai ??
+    'ติดตามเส้นทางข้อมูลจากเครื่องต้นทางไปยังปลายทาง'
+  const translated =
+    result.destinationNat &&
+    playback !== 'stopped' &&
+    result.hops.slice(0, hopIndex + 1).some(({ action }) => action === 'route')
   const isComplete = playback === 'complete'
   const caption = isComplete
     ? outcomeThai[result.status]
@@ -158,14 +182,24 @@ export function FlowPanel() {
       <div className="flow-endpoints">
         {[source, destination].map((device, i) => (
           <div key={i} className="flow-endpoint">
-            <small>{i ? 'ปลายทาง' : 'ต้นทาง'}</small>
+            <small>
+              {i ? (result.wanDestination ? 'IP ที่เครื่องภายนอกเรียก' : 'ปลายทาง') : 'ต้นทาง'}
+            </small>
             <strong>{deviceRole(device)}</strong>
-            <code>{device?.ip ?? '—'}</code>
+            <code>{(i ? result.wanDestination : undefined) ?? device?.ip ?? '—'}</code>
           </div>
         ))}
         <ArrowRight className="flow-endpoint-arrow" size={15} aria-hidden="true" />
       </div>
       <VlanKey />
+      {translated && (
+        <p className="flow-reason">
+          DNAT ·{' '}
+          <code>
+            {result.destinationNat!.from} → {result.destinationNat!.to}
+          </code>
+        </p>
+      )}
       <div className={'flow-status ' + (isComplete ? result.status : 'pending')} role="status">
         <strong>{caption}</strong>
         {result.hops.length > 0 && playback !== 'stopped' && (
@@ -208,7 +242,7 @@ export function FlowPanel() {
       </ol>
       {isComplete && <p className="flow-reason">{result.reason}</p>}
       <div className="flow-actions">
-        <button className="secondary" onClick={() => setScene({ floor: 0 })}>
+        <button className="secondary" onClick={() => revealRoute(setScene)}>
           ดูเส้นทางทุกชั้น
         </button>
         <button
@@ -227,14 +261,18 @@ export function FlowPanel() {
 }
 
 export function SceneStep() {
-  const { result, hopIndex, topology, playback, setScene } = useSimulator()
+  const { result, hopIndex, topology, playback, setScene, scene } = useSimulator()
   const hop = result?.hops[hopIndex]
   if (!hop || playback === 'stopped') return null
   const device = topology.devices.find(({ id }) => id === hop.device)
   const link = topology.links.find(({ id }) => id === hop.link)
+  const from = topology.devices.find(({ id }) => id === hop.from)
+  const seen = (floor: number) => showFloor(floor, scene.floor, scene.hideUpper)
+  const outsideView = (device && !seen(device.floor)) || (from && !seen(from.floor))
   return (
     <div
       className={'scene-step ' + (hop.action === 'drop' ? 'danger' : '')}
+      data-label-obstruction
       style={{ '--step-color': hopColor(hop, topology) } as React.CSSProperties}
     >
       <span className="scene-step-badge">
@@ -249,6 +287,7 @@ export function SceneStep() {
         <span>
           {deviceRole(device)} · <code>{device?.ip ?? '—'}</code>
         </span>
+        {outsideView && <span className="route-hidden-note">เส้นทางอยู่นอกชั้นที่แสดง</span>}
       </div>
       {link?.kind === 'wan' ? (
         <Globe2 size={16} />
@@ -260,7 +299,7 @@ export function SceneStep() {
         className="scene-step-all"
         title="ดูเส้นทางทุกชั้น"
         aria-label="Show all route floors"
-        onClick={() => setScene({ floor: 0 })}
+        onClick={() => revealRoute(setScene)}
       >
         <ArrowDown size={14} />
       </button>
@@ -268,15 +307,26 @@ export function SceneStep() {
   )
 }
 
+function revealRoute(setScene: ReturnType<typeof useSimulator.getState>['setScene']) {
+  setScene(window.innerWidth <= 740 ? { floor: 0, ipLabels: false } : { floor: 0 })
+}
+
 export function AddressToggle() {
-  const ipLabels = useSimulator((s) => s.scene.ipLabels)
-  const setScene = useSimulator((s) => s.setScene)
+  const { scene, selected, topology, setScene, setCamera } = useSimulator()
+  const { ipLabels } = scene
+  function toggle() {
+    if (!ipLabels && window.innerWidth <= 740) {
+      const floor = scene.floor || topology.devices.find(({ id }) => id === selected)?.floor || 1
+      setScene({ ipLabels: true, floor, hideUpper: true, flowFocus: false })
+      setCamera('top')
+    } else setScene(ipLabels ? { ipLabels: false } : { ipLabels: true, flowFocus: false })
+  }
   return (
     <button
       title="แสดง IP ทุกอุปกรณ์ในฉาก"
       aria-label="Show all device IPs"
       aria-pressed={ipLabels}
-      onClick={() => setScene({ ipLabels: !ipLabels })}
+      onClick={toggle}
     >
       <Hash size={15} />
       <span>ป้าย IP</span>

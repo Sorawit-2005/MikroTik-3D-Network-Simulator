@@ -3,7 +3,7 @@ import { Search } from 'lucide-react'
 import { floors } from '../config/topology'
 import { deviceRole } from '../simulation/flow'
 import { useSimulator } from '../stores/simulator'
-import { deviceIcons } from './ui'
+import { deviceIcons, scrollToCampusOnMobile } from './ui'
 
 export function AddressDirectory() {
   const { topology, setView, setScene, setCamera, select } = useSimulator()
@@ -56,6 +56,7 @@ export function AddressDirectory() {
                   setView('building')
                   setScene({ floor: device.floor })
                   setCamera('iso', device.id)
+                  scrollToCampusOnMobile()
                 }}
               >
                 <Icon size={17} />

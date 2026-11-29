@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Line } from '@react-three/drei'
 import type { Device, Topology, Vec3 } from '../types/network'
-import { useSimulator } from '../stores/simulator'
+import { isFlowFocused, useSimulator } from '../stores/simulator'
 import { getElevation, showFloor } from './building'
 import { Ball, Blocks, type Block } from './geometry'
 import { SceneLabel } from './SceneLabel'
@@ -46,6 +46,7 @@ function deviceColor(device: Device, topology: Topology, filter: number) {
 
 export function Devices({ devices, topology }: { devices: Device[]; topology: Topology }) {
   const select = useSimulator((s) => s.select)
+  const focus = useSimulator(isFlowFocused)
   const selected = useSimulator((s) => s.selected)
   const panel = useSimulator((s) => s.inspector)
   const { exploded, vlan, deviceLabels, ipLabels, floor } = useSimulator((s) => s.scene)
@@ -218,6 +219,7 @@ export function Devices({ devices, topology }: { devices: Device[]; topology: To
       <AddressLabels entries={addresses} />
       {devices.map((device) => {
         if (
+          focus ||
           !deviceLabels ||
           addressed.has(device.id) ||
           !isInfrastructure(device) ||

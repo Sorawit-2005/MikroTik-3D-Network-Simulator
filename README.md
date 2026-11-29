@@ -26,24 +26,27 @@ npm run preview -- --port 4173 --strictPort
 
 Open [the exhibit dashboard](http://127.0.0.1:4173/) and leave the terminal running. Once dependencies have been installed, the build and localhost demo can run offline. Fonts are bundled and Three.js builds the scene locally. You can also serve `dist/` from a local static HTTP server.
 
-## Features and six required scenarios
+## Features and exhibition scenarios
 
 - Four procedural floors with distinct room layouts, a campus entrance plaza, cutaway walls, exploded view, orbit and floor focus.
 - 104 campus devices, a separate Internet node, seven VLANs, eight APs and an inspector with PVID, trunk tags and neighbors.
 - Deterministic forwarding, simplified ARP, first-match firewall decisions and simulated source NAT. Playback shows the computed hops, including the drop point.
 - Estimated Wi-Fi heatmaps sampled every 0.25 m, with −67, −75 and −85 dBm contours, automatic floor focus when selecting an AP, and 2.4/5 GHz and attenuation controls.
-- One-click Thai demos for local and Internet communication, with persistent VLAN-colored routes, step descriptions, directional markers and synchronized outcomes. Auto Exhibition and fullscreen Presentation offer on-scene playback controls.
-- **ป้าย IP** displays addresses in the 3D scene and **รายการ IP** opens a searchable directory of all 104 campus devices and the simulated Internet endpoint. Active steps and selected equipment show addresses automatically.
+- One-click Thai demos for traffic inside the building, outbound Internet and inbound Internet. The 3D scene dims around the active route so the packet, direction and IP labels stand out. The playback toolbar can switch focus off.
+- Choose any of the seven VLANs from the first screen for a dedicated same-VLAN demonstration. Auto Exhibition cycles eight scenarios and stays paused when stepped manually.
+- **ป้าย IP** displays addresses in the 3D scene. The mobile layout shows labels one floor at a time. **รายการ IP** searches all 104 campus devices and the simulated Internet endpoint and brings the selected device into view.
 - Packet outcome charts, a device outage toggle and a VLAN 20 trunk fault remain available.
 
-| Scenario           | Expected result                                                                   |
-| ------------------ | --------------------------------------------------------------------------------- |
-| Internet access    | Student HTTPS reaches the logical Internet through the MikroTik firewall and NAT. |
-| Same VLAN          | Two lab PCs communicate by local switching in VLAN 20.                            |
-| Inter-VLAN routing | Staff traffic reaches the academic server on VLAN 50 over HTTPS.                  |
-| Wireless client    | A phone enters VLAN 20 through an AP and reaches a lab PC.                        |
-| Firewall block     | Guest traffic towards Admin stops at the MikroTik router.                         |
-| Cross-floor trunk  | Student traffic passes tagged trunks between floors 2 and 3.                      |
+| Scenario           | Expected result                                                                                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Internet access    | Student HTTPS reaches the logical Internet through the MikroTik firewall and NAT.                            |
+| Same VLAN          | Two lab PCs communicate by local switching in VLAN 20.                                                       |
+| Inter-VLAN routing | Staff traffic reaches the academic server on VLAN 50 over HTTPS.                                             |
+| Wireless client    | A phone enters VLAN 20 through an AP and reaches a lab PC.                                                   |
+| Firewall block     | Guest traffic towards Admin stops at the MikroTik router.                                                    |
+| Cross-floor trunk  | Student traffic passes tagged trunks between floors 2 and 3.                                                 |
+| Inbound HTTPS      | The external node calls the simulated public IP and MikroTik forwards approved HTTPS to the academic server. |
+| Inbound blocked    | A non-published request is denied at the simulated MikroTik before reaching any LAN device.                  |
 
 Follow the [demo guide](docs/DEMO_GUIDE.md) for the presentation workflow.
 

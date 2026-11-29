@@ -10,7 +10,7 @@ import {
   type Group,
 } from 'three'
 import { hopColor } from '../simulation/flow'
-import { hopDuration, useSimulator } from '../stores/simulator'
+import { hopDuration, isFlowFocused, useSimulator } from '../stores/simulator'
 import type { Device, NetworkLink, PacketHop, Topology, Vec3 } from '../types/network'
 import { getElevation, showFloor } from './building'
 import { worldPosition } from './deviceModels'
@@ -45,8 +45,7 @@ function cablePoints(a: Device, b: Device, link: NetworkLink, exploded: boolean)
 
 export function Links({ topology }: { topology: Topology }) {
   const { exploded, floor, hideUpper, vlan } = useSimulator((s) => s.scene)
-  const result = useSimulator((s) => s.result)
-  const playback = useSimulator((s) => s.playback)
+  const focus = useSimulator(isFlowFocused)
   const geometry = useMemo(() => {
     const vertices: number[] = [],
       colors: number[] = []
@@ -89,11 +88,7 @@ export function Links({ topology }: { topology: Topology }) {
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
   return (
     <lineSegments geometry={geometry}>
-      <lineBasicMaterial
-        vertexColors
-        transparent
-        opacity={result && playback !== 'stopped' ? 0.3 : 0.51}
-      />
+      <lineBasicMaterial vertexColors transparent opacity={focus ? 0.085 : 0.51} />
     </lineSegments>
   )
 }

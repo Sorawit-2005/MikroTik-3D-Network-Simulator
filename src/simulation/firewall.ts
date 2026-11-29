@@ -9,6 +9,8 @@ interface Rule {
   services?: string[]
 }
 
+export const publishedHttps = { publicIp: '198.51.100.20', device: 'server-1', vlan: 50, port: 443 }
+
 const internetServices = ['ICMP', 'TCP/80', 'TCP/443', 'UDP/53', 'TCP/53']
 export const firewallRules: Rule[] = [
   {
@@ -54,6 +56,26 @@ export const firewallRules: Rule[] = [
   },
   { id: 'Default deny', from: 'any', to: 'any', action: 'deny' },
 ]
+
+export const inboundRules: Rule[] = [
+  {
+    id: 'Published academic HTTPS',
+    from: 'any',
+    to: publishedHttps.vlan,
+    action: 'allow',
+    services: ['TCP/443'],
+  },
+  { id: 'Default inbound deny', from: 'any', to: 'any', action: 'deny' },
+]
+
+export function evaluateInbound(request: PacketRequest, destinationVlan: number) {
+  return request.destination === publishedHttps.device &&
+    destinationVlan === publishedHttps.vlan &&
+    request.protocol === 'TCP' &&
+    request.port === publishedHttps.port
+    ? inboundRules[0]
+    : inboundRules[1]
+}
 
 export function evaluateFirewall(from: number, to: number | 'internet', request: PacketRequest) {
   const service = request.port ? request.protocol + '/' + request.port : request.protocol

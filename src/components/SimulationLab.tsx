@@ -14,7 +14,7 @@ import {
   Terminal,
   Zap,
 } from 'lucide-react'
-import { scenarios, services } from '../simulation/scenarios'
+import { allScenarios, scenarios, services } from '../simulation/scenarios'
 import { useSimulator } from '../stores/simulator'
 import type { Device, PacketResult } from '../types/network'
 import { IconButton } from './ui'
@@ -40,7 +40,7 @@ function DevicePicker({
   return (
     <label className="field-label">
       {title}
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+      <select aria-label={title} value={value} onChange={(event) => onChange(event.target.value)}>
         {[1, 2, 3, 4, 0].map((floor) => (
           <optgroup key={floor} label={floor ? 'Floor ' + floor : 'External network'}>
             {devices
@@ -64,10 +64,8 @@ export function SimulationLab() {
   const completed = playback === 'complete'
   const playbackCaption =
     playback === 'paused' ? 'พักการส่งข้อมูล' : playback === 'stopped' ? 'หยุดการส่งข้อมูล' : 'กำลังส่งข้อมูล…'
-  const currentScenario = scenarios.find((s) => s.id === activeScenario)
-  const candidates = topology.devices.filter(
-    (d) => !['router', 'core-switch', 'access-switch', 'access-point'].includes(d.type),
-  )
+  const currentScenario = allScenarios.find((s) => s.id === activeScenario)
+  const candidates = topology.devices
   const service = services.find(
     (s) => s.protocol === request.protocol && ('port' in s ? s.port : undefined) === request.port,
   )
@@ -110,7 +108,7 @@ export function SimulationLab() {
           <DevicePicker
             title="Source device"
             value={request.source}
-            devices={candidates.filter((d) => d.floor)}
+            devices={candidates}
             onChange={(source) => edit({ source })}
           />
           <ArrowRight className="form-arrow" size={18} aria-hidden="true" />
@@ -238,7 +236,7 @@ export function SimulationLab() {
               </summary>
               <div className="packet-meta">
                 <span>
-                  {source?.ip ?? '—'} → {destination?.ip ?? '—'}
+                  {source?.ip ?? '—'} → {result.wanDestination ?? destination?.ip ?? '—'}
                 </span>
                 <span>
                   {result.request.protocol}
@@ -246,10 +244,18 @@ export function SimulationLab() {
                   bytes
                 </span>
                 <span>
-                  VLAN {source?.vlans[0] ?? '—'} → {destination?.vlans[0] ?? 'WAN'}
+                  {source?.type === 'internet' ? 'WAN' : 'VLAN ' + (source?.vlans[0] ?? '—')} →{' '}
+                  {destination?.type === 'internet'
+                    ? 'WAN'
+                    : 'VLAN ' + (destination?.vlans[0] ?? '—')}
                 </span>
                 {completed && result.rule && <span>Rule · {result.rule}</span>}
                 {completed && result.nat && <span>Source NAT applied</span>}
+                {completed && result.destinationNat && (
+                  <span>
+                    DNAT · {result.destinationNat.from} → {result.destinationNat.to}
+                  </span>
+                )}
               </div>
               <ol className="hop-list">
                 {result.hops.map((hop, index) => {

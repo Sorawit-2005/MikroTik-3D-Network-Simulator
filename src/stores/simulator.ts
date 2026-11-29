@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { SimulationDataProvider } from '../providers/SimulationDataProvider'
 import { simulate } from '../simulation/engine'
-import { scenarios } from '../simulation/scenarios'
+import { allScenarios, scenarios } from '../simulation/scenarios'
 import { defaultRf, type RfSettings } from '../simulation/wireless'
 import type { PacketRequest, PacketResult, Topology } from '../types/network'
 
@@ -29,6 +29,7 @@ const defaultScene = {
   roomLabels: false,
   deviceLabels: true,
   ipLabels: false,
+  flowFocus: true,
   furniture: true,
   links: true,
   coverage: false,
@@ -42,6 +43,7 @@ export const hopDuration = 1080
 interface Simulator {
   view: View
   mode: DisplayMode
+  autoAdvance: boolean
   scene: typeof defaultScene
   camera: CameraView
   cameraRevision: number
@@ -73,7 +75,8 @@ interface Simulator {
   toggleFailure(id: string): void
   toggleRestriction(): void
   setRequest(request: Partial<PacketRequest>): void
-  run(scenarioId?: string): void
+  run(scenarioId?: string, focusDemo?: boolean): void
+  runDemo(scenarioId: string): void
   play(): void
   pause(): void
   next(step?: boolean): void
@@ -103,9 +106,36 @@ function recordResult(s: Simulator, result: PacketResult): Partial<Simulator> {
   }
 }
 
+function demoView(s: Simulator, result: PacketResult, vlan = 0): Partial<Simulator> {
+  const devices = new Map(s.topology.devices.map((device) => [device.id, device]))
+  const origin = devices.get(result.request.source)
+  const destination = devices.get(result.request.destination)
+  const sourceFloor = origin?.floor
+  const floor =
+    sourceFloor &&
+    sourceFloor === destination?.floor &&
+    result.hops.every(({ device }) => devices.get(device)?.floor === sourceFloor)
+      ? sourceFloor
+      : 0
+  return {
+    scene: { ...s.scene, floor, vlan, coverage: false, ipLabels: false, flowFocus: true },
+    camera: 'iso',
+    cameraDevice: '',
+    cameraRevision: s.cameraRevision + 1,
+  }
+}
+
+export const isFlowFocused = ({ scene, result, playback }: Simulator) =>
+  scene.flowFocus &&
+  !!result?.hops.length &&
+  playback !== 'idle' &&
+  playback !== 'stopped' &&
+  !scene.coverage
+
 export const useSimulator = create<Simulator>((set, get) => ({
   view: 'overview',
   mode: 'interactive',
+  autoAdvance: false,
   scene: { ...defaultScene },
   camera: 'iso',
   cameraRevision: 0,
@@ -125,7 +155,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
   setView: (view) => set({ view }),
   setMode: (mode) => {
     if (get().mode === 'auto' && mode === 'interactive') get().pause()
-    set({ mode })
+    set({ mode, autoAdvance: mode === 'auto' })
   },
   setScene: (patch) =>
     set((s) => ({
@@ -163,12 +193,14 @@ export const useSimulator = create<Simulator>((set, get) => ({
       ...playbackDefaults,
     })),
   setRequest: (patch) => set((s) => ({ request: { ...s.request, ...patch }, activeScenario: '' })),
-  run: (scenarioId) =>
+  run: (scenarioId, focusDemo = false) =>
     set((s) => {
-      const scenario = scenarios.find(({ id }) => id === scenarioId)
+      const scenario = allScenarios.find(({ id }) => id === scenarioId)
       const request = scenario?.request ?? s.request
       const result = simulate(s.topology, request)
+      const focus = focusDemo ? demoView(s, result, scenario?.vlan) : {}
       return {
+        ...focus,
         request,
         activeScenario: scenario?.id ?? '',
         result,
@@ -181,17 +213,29 @@ export const useSimulator = create<Simulator>((set, get) => ({
         ...(result.hops.length ? {} : recordResult({ ...s, recorded: false }, result)),
       }
     }),
+  runDemo: (scenarioId) => get().run(scenarioId, true),
   pause: () =>
     set((s) =>
       s.playback === 'playing'
-        ? { playback: 'paused', elapsed: s.elapsed + (performance.now() - s.hopStart) * s.speed }
-        : s,
+        ? {
+            playback: 'paused',
+            autoAdvance: false,
+            elapsed: s.elapsed + (performance.now() - s.hopStart) * s.speed,
+          }
+        : s.autoAdvance
+          ? { autoAdvance: false }
+          : s,
     ),
   play: () => {
     const { result, playback } = get()
     if (!result || playback === 'playing') return
     if (playback === 'complete' || playback === 'idle' || playback === 'stopped') get().replay()
-    else set({ playback: 'playing', hopStart: performance.now() })
+    else
+      set((state) => ({
+        playback: 'playing',
+        autoAdvance: state.mode === 'auto',
+        hopStart: performance.now(),
+      }))
   },
   next: (step = false) =>
     set((s) => {
@@ -201,6 +245,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
         return {
           hopIndex: last,
           playback: 'complete',
+          autoAdvance: !step && s.autoAdvance,
           elapsed: hopDuration,
           ...recordResult(s, s.result),
         }
@@ -210,16 +255,27 @@ export const useSimulator = create<Simulator>((set, get) => ({
         elapsed: step ? hopDuration : 0,
         hopStart: performance.now(),
         playback: step ? 'paused' : 'playing',
+        autoAdvance: !step && s.autoAdvance,
       }
     }),
   replay: () =>
     set((s) =>
       s.result?.hops.length
-        ? { playback: 'playing', hopIndex: 0, hopStart: performance.now(), elapsed: 0 }
+        ? {
+            playback: 'playing',
+            autoAdvance: s.mode === 'auto',
+            hopIndex: 0,
+            hopStart: performance.now(),
+            elapsed: 0,
+          }
         : s,
     ),
   stop: () =>
-    set((s) => (s.result?.hops.length ? { playback: 'stopped', hopIndex: 0, elapsed: 0 } : s)),
+    set((s) =>
+      s.result?.hops.length
+        ? { playback: 'stopped', autoAdvance: false, hopIndex: 0, elapsed: 0 }
+        : s,
+    ),
   setSpeed: (speed) =>
     set((s) => ({
       speed,
@@ -245,6 +301,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
       counts: { ...counts },
       view: 'overview',
       mode: 'interactive',
+      autoAdvance: false,
       camera: 'iso',
       cameraDevice: '',
       cameraRevision: s.cameraRevision + 1,

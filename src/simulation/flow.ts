@@ -12,6 +12,8 @@ export const vlanNames: Record<number, string> = {
 
 export const flowIntros: Record<string, string> = {
   internet: 'คอมพิวเตอร์ส่งข้อมูลผ่านสวิตช์ในตึก แล้ว MikroTik พาออกสู่อินเทอร์เน็ต',
+  inbound: 'เครื่องภายนอกส่งคำขอ HTTPS มาที่ IP ฝั่ง WAN แล้ว MikroTik ส่งต่อไปยังเซิร์ฟเวอร์ที่เปิดให้เข้าถึง',
+  'inbound-block': 'เครื่องภายนอกขอใช้บริการที่ไม่ได้เปิดไว้ ไฟร์วอลล์ของ MikroTik จึงหยุดข้อมูลก่อนเข้าตึก',
   'same-vlan': 'เครื่องสองเครื่องในเครือข่ายนักศึกษาส่งข้อมูลถึงกันผ่านสวิตช์ชั้นเดียวกัน',
   routing: 'MikroTik ส่งข้อมูลจากเครือข่ายบุคลากรไปยังเครือข่ายเซิร์ฟเวอร์',
   wireless: 'มือถือส่งข้อมูลทาง Wi-Fi ไปยังจุดกระจายสัญญาณ ก่อนส่งต่อผ่านสาย',
@@ -46,9 +48,15 @@ export function describeStep(hop: PacketHop, link?: NetworkLink) {
   if (hop.action === 'drop')
     return hop.detail.startsWith('Blocked by ') ? 'ไฟร์วอลล์บล็อกข้อมูลที่ MikroTik' : 'หยุดข้อมูลที่จุดนี้'
   if (hop.action === 'deliver') return 'ข้อมูลถึงปลายทาง'
+  if (hop.action === 'route' && hop.detail.includes('destination NAT'))
+    return 'MikroTik เปลี่ยน IP ปลายทางไปยังเซิร์ฟเวอร์ที่เปิดให้บริการ'
   if (hop.action === 'route')
     return hop.vlan ? 'MikroTik ส่งต่อไปอีกเครือข่าย' : 'MikroTik เตรียมส่งข้อมูลออกอินเทอร์เน็ต'
   if (!hop.from) return 'เครื่องต้นทางเตรียมส่งข้อมูล'
+  if (link?.kind === 'wan')
+    return hop.detail.startsWith('Inbound')
+      ? 'ข้อมูลจากภายนอกเข้าถึง MikroTik ผ่าน WAN'
+      : 'ส่งต่อข้อมูลออกสู่ภายนอกผ่าน WAN'
   if (link?.kind === 'wireless') return 'ส่งข้อมูลผ่าน Wi-Fi'
   if (link?.kind === 'trunk') return 'ส่งต่อผ่านสายรวมที่ระบุ VLAN'
   return 'ส่งข้อมูลผ่านสาย LAN'

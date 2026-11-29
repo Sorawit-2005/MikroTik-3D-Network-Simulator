@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTopology } from '../src/config/topology'
 import { simulate } from '../src/simulation/engine'
-import { scenarios } from '../src/simulation/scenarios'
+import { scenarios, vlanScenarios } from '../src/simulation/scenarios'
 import { associate, defaultRf, estimateRssi, referencePathLoss } from '../src/simulation/wireless'
 import { MikroTikDataProvider } from '../src/providers/MikroTikDataProvider'
 import { SimulationDataProvider } from '../src/providers/SimulationDataProvider'
@@ -152,5 +152,54 @@ describe('Providers', () => {
       capabilities: { topology: false, traffic: false, readonly: true },
     })
     expect((await new SimulationDataProvider().getSnapshot()).topology?.devices).toHaveLength(105)
+  })
+})
+
+describe('Internet boundary and VLAN demos', () => {
+  const topology = createTopology()
+  const inbound = scenarios.find(({ id }) => id === 'inbound')!.request
+
+  it('translates inbound HTTPS to the published server after crossing WAN and firewall', () => {
+    const result = simulate(topology, inbound)
+    expect(result.status).toBe('delivered')
+    expect(result.rule).toBe('Published academic HTTPS')
+    expect(result.destinationNat).toEqual({ from: '198.51.100.20', to: '192.168.50.10' })
+    expect(result.hops[1]).toMatchObject({
+      from: 'internet',
+      device: 'router',
+      link: 'router~internet',
+    })
+    expect(result.hops.at(-1)).toMatchObject({ device: 'server-1', action: 'deliver', vlan: 50 })
+    expect(result.nat).toBeUndefined()
+  })
+
+  it('stops unapproved inbound ports and private destinations at MikroTik', () => {
+    for (const request of [
+      { ...inbound, port: 22 },
+      { ...inbound, destination: 'server-2' },
+    ]) {
+      const result = simulate(topology, request)
+      expect(result.status).toBe('blocked')
+      expect(result.rule).toBe('Default inbound deny')
+      expect(result.hops.at(-1)).toMatchObject({ device: 'router', action: 'drop' })
+      expect(result.hops.every(({ device }) => ['internet', 'router'].includes(device))).toBe(true)
+      expect(result.destinationNat).toBeUndefined()
+    }
+  })
+
+  it('uses the same WAN link in both directions and reports when it is unavailable', () => {
+    const disconnected = createTopology()
+    disconnected.links.find(({ kind }) => kind === 'wan')!.enabled = false
+    const outbound = scenarios.find(({ id }) => id === 'internet')!.request
+    expect(simulate(disconnected, inbound).status).toBe('unreachable')
+    expect(simulate(disconnected, outbound).status).toBe('unreachable')
+    expect(simulate(topology, outbound).nat).toBe(true)
+  })
+
+  it.each(vlanScenarios)('uses only $title for a same-VLAN demo', ({ vlan, request }) => {
+    const result = simulate(topology, request)
+    expect(result.status).toBe('delivered')
+    expect(new Set(result.hops.map((hop) => hop.vlan))).toEqual(new Set([vlan]))
+    expect(result.hops.some(({ action }) => action === 'route')).toBe(false)
   })
 })

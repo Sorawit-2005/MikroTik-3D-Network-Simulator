@@ -12,12 +12,18 @@ import {
   SlidersHorizontal,
   Unplug,
 } from 'lucide-react'
-import { evaluateFirewall, firewallRules } from '../simulation/firewall'
+import {
+  evaluateFirewall,
+  evaluateInbound,
+  firewallRules,
+  inboundRules,
+  publishedHttps,
+} from '../simulation/firewall'
 import { signalAt } from '../simulation/wireless'
 import { MikroTikDataProvider } from '../providers/MikroTikDataProvider'
 import { useSimulator } from '../stores/simulator'
 import { deviceKinds, type Device, type Protocol, type Topology } from '../types/network'
-import { Switch, deviceIcons } from './ui'
+import { Switch, deviceIcons, scrollToCampusOnMobile } from './ui'
 import { AddressDirectory } from './AddressDirectory'
 import { FlowPanel } from './OpenHouseFlow'
 
@@ -209,6 +215,7 @@ function VlansPanel() {
   const vlans = useSimulator((s) => s.topology.vlans)
   const restricted = useSimulator((s) => s.restricted)
   const restrict = useSimulator((s) => s.toggleRestriction)
+  const { runDemo, setView } = useSimulator()
   return (
     <>
       <p className="panel-description">
@@ -237,6 +244,17 @@ function VlansPanel() {
           </button>
         ))}
       </div>
+      <button
+        className="primary vlan-run"
+        disabled={!scene.vlan}
+        onClick={() => {
+          setView('building')
+          runDemo('vlan-' + scene.vlan)
+          scrollToCampusOnMobile()
+        }}
+      >
+        สาธิตการส่งใน VLAN {scene.vlan || 'ที่เลือก'}
+      </button>
       <Switch label="Remove VLAN 20 from F3 trunk" checked={restricted} onChange={restrict} />
     </>
   )
@@ -269,6 +287,7 @@ function WlanPanel() {
       <label className="field-label">
         Access point
         <select
+          aria-label="Access point"
           value={scene.ap}
           onChange={(event) => {
             const ap = topology.devices.find(({ id }) => id === event.target.value)
@@ -418,7 +437,7 @@ function SettingsPanel() {
 
 function FirewallPanel() {
   const vlans = useSimulator((s) => s.topology.vlans)
-  const [from, setFrom] = useState(10)
+  const [from, setFrom] = useState<number | 'internet'>(10)
   const [to, setTo] = useState<number | 'internet'>(40)
   const [protocol, setProtocol] = useState<Protocol>('TCP')
   const [port, setPort] = useState('443')
@@ -435,25 +454,35 @@ function FirewallPanel() {
         onChange={() => setDecision('')}
         onSubmit={(event) => {
           event.preventDefault()
-          if (from === to) {
+          if (typeof from === 'number' && from === to) {
             setAction('')
             setDecision('Local switching · this flow stays inside one VLAN.')
             return
           }
-          const rule = evaluateFirewall(from, to, {
-            source: '',
-            destination: '',
+          const request = {
+            source: from === 'internet' ? 'internet' : '',
+            destination: to === publishedHttps.vlan ? publishedHttps.device : '',
             bytes: 64,
             protocol,
             port: protocol === 'ICMP' ? undefined : Number(port),
-          })
+          }
+          const rule =
+            from === 'internet'
+              ? evaluateInbound(request, typeof to === 'number' ? to : 0)
+              : evaluateFirewall(from, to, request)
           setAction(rule.action)
           setDecision(rule.action.toUpperCase() + ' · ' + rule.id)
         }}
       >
         <label className="field-label">
           Source VLAN
-          <select value={from} onChange={(event) => setFrom(Number(event.target.value))}>
+          <select
+            value={from}
+            onChange={(event) =>
+              setFrom(event.target.value === 'internet' ? 'internet' : Number(event.target.value))
+            }
+          >
+            <option value="internet">Internet / inbound WAN</option>
             {vlans.map(({ id, name }) => (
               <option key={id} value={id}>
                 {id} · {name}
@@ -503,9 +532,29 @@ function FirewallPanel() {
         <button className="secondary" type="submit">
           Check policy
         </button>
+        {from === 'internet' && (
+          <p className="policy-wan-note">
+            WAN test uses {publishedHttps.publicIp} and the published server in VLAN{' '}
+            {publishedHttps.vlan}.
+          </p>
+        )}
         {decision && <output className={action}>{decision}</output>}
       </form>
       <div className="rules">
+        {inboundRules.map((rule) => (
+          <div className="rule" key={rule.id}>
+            <div>
+              <strong>{rule.id}</strong>
+              <small>
+                Internet →{' '}
+                {rule.action === 'allow'
+                  ? publishedHttps.publicIp + ' · TCP/443 · VLAN ' + rule.to
+                  : 'other services'}
+              </small>
+            </div>
+            <span className={rule.action}>{rule.action}</span>
+          </div>
+        ))}
         {firewallRules.map((rule) => (
           <div className="rule" key={rule.id}>
             <div>

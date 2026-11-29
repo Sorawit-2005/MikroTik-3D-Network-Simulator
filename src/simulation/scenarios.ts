@@ -1,12 +1,15 @@
 import type { PacketRequest } from '../types/network'
 
-export const scenarios: {
+export interface Scenario {
   id: string
   title: string
   thai: string
   description: string
   request: PacketRequest
-}[] = [
+  vlan?: number
+}
+
+export const scenarios: Scenario[] = [
   {
     id: 'internet',
     title: 'Internet access',
@@ -60,7 +63,53 @@ export const scenarios: {
     description: 'Student devices on floors 2 and 3 use tagged VLAN 20 on the switch trunks.',
     request: { source: 'pc-2-1', destination: 'pc-3-1', protocol: 'ICMP', bytes: 64 },
   },
+  {
+    id: 'inbound',
+    title: 'Inbound HTTPS',
+    thai: 'เครื่องภายนอกเข้าบริการ HTTPS ของมหาวิทยาลัย',
+    description:
+      'An external device reaches the published HTTPS service through MikroTik inbound firewall and destination NAT.',
+    request: {
+      source: 'internet',
+      destination: 'server-1',
+      protocol: 'TCP',
+      port: 443,
+      bytes: 1024,
+    },
+  },
+  {
+    id: 'inbound-block',
+    title: 'Inbound blocked',
+    thai: 'ไฟร์วอลล์ปิดกั้นบริการที่ไม่ได้เปิดให้ภายนอก',
+    description: 'An external request to a non-published service is denied at the MikroTik router.',
+    request: {
+      source: 'internet',
+      destination: 'server-1',
+      protocol: 'TCP',
+      port: 22,
+      bytes: 1024,
+    },
+  },
 ]
+
+export const vlanScenarios: Scenario[] = [
+  { vlan: 10, name: 'ผู้มาเยือน', source: 'phone-1-1', destination: 'laptop-1-1' },
+  { vlan: 20, name: 'นักศึกษา', source: 'pc-2-1', destination: 'pc-2-7' },
+  { vlan: 30, name: 'บุคลากร', source: 'pc-3-2', destination: 'pc-3-3' },
+  { vlan: 40, name: 'ฝ่ายบริหาร', source: 'pc-4-1', destination: 'pc-4-2' },
+  { vlan: 50, name: 'เซิร์ฟเวอร์', source: 'server-1', destination: 'server-2' },
+  { vlan: 60, name: 'อุปกรณ์ IoT', source: 'printer-2-1', destination: 'printer-3-1' },
+  { vlan: 99, name: 'จัดการเครือข่าย', source: 'core', destination: 'switch-3' },
+].map(({ vlan, name, source, destination }) => ({
+  id: 'vlan-' + vlan,
+  vlan,
+  title: 'VLAN ' + vlan,
+  thai: 'สาธิตการส่งข้อมูลในเครือข่าย' + name,
+  description: 'Trace local switching between two devices that share VLAN ' + vlan + '.',
+  request: { source, destination, protocol: 'ICMP', bytes: 64 },
+}))
+
+export const allScenarios = [...scenarios, ...vlanScenarios]
 
 export const services = [
   { label: 'HTTPS · TCP 443', id: 'https', protocol: 'TCP', port: 443 },

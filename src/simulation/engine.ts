@@ -6,7 +6,7 @@ import type {
   PacketResult,
   Topology,
 } from '../types/network'
-import { evaluateFirewall } from './firewall'
+import { evaluateFirewall, evaluateInbound, publishedHttps } from './firewall'
 
 type Segment = { from: Device; to: Device; link: NetworkLink }
 type Path = Segment[]
@@ -86,6 +86,26 @@ function addressedVlan(device: Device, topology: Topology) {
   )?.id
 }
 
+function wanLink(topo: Topology, gateway: Device, internet: Device) {
+  if (internet.status === 'offline') return
+  return topo.links.find((link) => {
+    if (link.kind !== 'wan' || !link.enabled) return false
+    const out = link.a === gateway.id && link.b === internet.id
+    const reverse = link.b === gateway.id && link.a === internet.id
+    if (!out && !reverse) return false
+    return (
+      gateway.interfaces.some(
+        (port) =>
+          port.id === (out ? link.aPort : link.bPort) && port.enabled && port.mode === 'routed',
+      ) &&
+      internet.interfaces.some(
+        (port) =>
+          port.id === (out ? link.bPort : link.aPort) && port.enabled && port.mode === 'routed',
+      )
+    )
+  })
+}
+
 export function simulate(topo: Topology, request: PacketRequest): PacketResult {
   const hops: PacketHop[] = []
   const finish = (
@@ -114,8 +134,7 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
   })
   const source = topo.devices.find(({ id }) => id === request.source)
   const destination = topo.devices.find(({ id }) => id === request.destination)
-  if (!source || source.type === 'internet')
-    return finish('invalid', 'Select a valid campus source device.')
+  if (!source) return finish('invalid', 'Select a valid source device.')
   if (!destination) return finish('invalid', 'Select a valid destination device.')
   if (source.id === destination.id) return finish('invalid', 'Choose two different devices.')
   if (!Number.isInteger(request.bytes) || request.bytes < 1 || request.bytes > 1500)
@@ -130,12 +149,13 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
   )
     return finish('invalid', 'Select a valid destination port.')
   if (source.status === 'offline') return finish('unreachable', source.name + ' is offline.')
+  const inbound = source.type === 'internet'
   const sourceVlan = addressedVlan(source, topo)
   const isInternet = destination.type === 'internet'
   const destVlan = addressedVlan(destination, topo)
-  if (!sourceVlan || (!isInternet && !destVlan))
+  if ((!inbound && !sourceVlan) || (!isInternet && !destVlan))
     return finish('invalid', 'Endpoint IP address and VLAN must match a configured subnet.')
-  const routed = isInternet || sourceVlan !== destVlan
+  const routed = inbound || isInternet || sourceVlan !== destVlan
   if (routed && request.protocol === 'ARP')
     return finish('blocked', 'ARP broadcasts stay within their local VLAN.')
   const router = topo.devices.find(({ id }) => id === topo.routerId)
@@ -146,8 +166,9 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
     device: source.id,
     action: 'forward',
     vlan: sourceVlan,
-    detail:
-      request.protocol === 'ARP'
+    detail: inbound
+      ? 'External client sends to simulated WAN address ' + publishedHttps.publicIp
+      : request.protocol === 'ARP'
         ? 'Broadcast ARP within VLAN ' + sourceVlan
         : 'Resolve ' +
           (routed ? 'the default gateway' : 'the local destination') +
@@ -176,7 +197,9 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
         : link.kind === 'wireless'
           ? 'Wireless association bridges traffic into VLAN ' + vlan
           : link.kind === 'wan'
-            ? 'Routed WAN transmission after source NAT'
+            ? from.type === 'internet'
+              ? 'Inbound WAN traffic reaches MikroTik'
+              : 'Outbound WAN traffic after source NAT'
             : 'Untagged access frame · PVID ' + vlan,
     })
   }
@@ -204,8 +227,52 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
     return finish('unreachable', reason)
   }
 
+  if (inbound) {
+    const gateway = router!
+    const wan = wanLink(topo, gateway, source)
+    const wanDestination = publishedHttps.publicIp
+    if (!wan) return { ...finish('unreachable', 'Inbound WAN path unavailable.'), wanDestination }
+    append({ from: source, to: gateway, link: wan })
+    const rule = evaluateInbound(request, destVlan!)
+    if (rule.action === 'deny') {
+      const reason = 'Blocked by ' + rule.id + ' at the MikroTik router.'
+      hops.push({ device: gateway.id, action: 'drop', detail: reason })
+      return { ...finish('blocked', reason, rule.id), wanDestination }
+    }
+    const destinationNat = { from: wanDestination, to: destination.ip! }
+    hops.push({
+      device: gateway.id,
+      action: 'route',
+      vlan: destVlan,
+      detail:
+        'Firewall allow · ' +
+        rule.id +
+        ' · destination NAT ' +
+        destinationNat.from +
+        ' → ' +
+        destinationNat.to,
+    })
+    const error = walk(gateway, destination, destVlan!)
+    if (error) return { ...error, rule: rule.id, wanDestination, destinationNat }
+    hops.push({
+      device: destination.id,
+      action: 'deliver',
+      vlan: destVlan,
+      detail: 'Delivered to the published HTTPS service',
+    })
+    return {
+      ...finish(
+        'delivered',
+        'Inbound HTTPS delivered to the academic server after firewall allow and destination NAT.',
+        rule.id,
+      ),
+      wanDestination,
+      destinationNat,
+    }
+  }
+
   if (!routed) {
-    const failed = walk(source, destination, sourceVlan)
+    const failed = walk(source, destination, sourceVlan!)
     if (failed) return failed
     hops.push({
       device: destination.id,
@@ -217,9 +284,9 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
   }
 
   const gateway = router!
-  const gatewayError = walk(source, gateway, sourceVlan)
+  const gatewayError = walk(source, gateway, sourceVlan!)
   if (gatewayError) return gatewayError
-  const rule = evaluateFirewall(sourceVlan, isInternet ? 'internet' : destVlan!, request)
+  const rule = evaluateFirewall(sourceVlan!, isInternet ? 'internet' : destVlan!, request)
   if (rule.action === 'deny') {
     const reason = 'Blocked by ' + rule.id + ' at the MikroTik router.'
     hops.push({ device: gateway.id, vlan: sourceVlan, action: 'drop', detail: reason })
@@ -238,14 +305,8 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
         : ' · route VLAN ' + sourceVlan + ' → VLAN ' + destVlan),
   })
   if (isInternet) {
-    const wan = topo.links.find(
-      (link) =>
-        link.kind === 'wan' &&
-        link.enabled &&
-        ((link.a === gateway.id && link.b === destination.id) ||
-          (link.b === gateway.id && link.a === destination.id)),
-    )
-    if (!wan || destination.status === 'offline') {
+    const wan = wanLink(topo, gateway, destination)
+    if (!wan) {
       hops.push({
         device: gateway.id,
         action: 'drop',

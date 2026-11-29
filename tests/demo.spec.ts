@@ -5,7 +5,7 @@ async function completeRoute(page: Page) {
   for (let i = 0; i < 12 && (await step.isEnabled()); i++) await step.click()
 }
 
-test('production campus renders with WebGL and all six demos work without remote requests', async ({
+test('production campus renders with WebGL and all eight demos work without remote requests', async ({
   page,
 }, info) => {
   const errors: string[] = []
@@ -74,7 +74,7 @@ test('production campus renders with WebGL and all six demos work without remote
   await page.getByRole('button', { name: 'All floors' }).click()
   await page.getByRole('button', { name: 'Wi-Fi coverage' }).click()
   await expect(page.locator('.rf-legend')).toContainText('แผนที่ความแรง Wi-Fi')
-  await page.getByLabel('Access point').selectOption('ap-7')
+  await page.getByRole('combobox', { name: 'Access point', exact: true }).selectOption('ap-7')
   await expect(page.getByRole('button', { name: 'F4', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -95,6 +95,8 @@ test('production campus renders with WebGL and all six demos work without remote
     ['Wireless client', 'Delivered'],
     ['Firewall block', 'Blocked'],
     ['Cross-floor trunk', 'Delivered'],
+    ['Inbound HTTPS', 'Delivered'],
+    ['Inbound blocked', 'Blocked'],
   ]) {
     await page.getByRole('button', { name, exact: true }).click()
     await expect(page.locator('.result-banner strong')).toHaveText('กำลังส่งข้อมูล…')
@@ -177,4 +179,127 @@ test('falls back to topology and packet simulation if WebGL is unavailable', asy
   await page.getByRole('button', { name: 'Same VLAN', exact: true }).click()
   await completeRoute(page)
   await expect(page.locator('.result-banner strong')).toHaveText('Delivered')
+})
+
+test('guided shortcuts fit the route, emphasize traffic and show WAN directions', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'F4', exact: true }).click()
+  await page.getByRole('button', { name: 'ลองส่งในตึก', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'F2', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.app')).toHaveClass(/flow-focused/)
+  await expect(page.locator('[data-device-ip="pc-2-1"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Focus active data' }).click()
+  await expect(page.locator('.app')).not.toHaveClass(/flow-focused/)
+  await page.getByRole('button', { name: 'ลองเข้าจากอินเทอร์เน็ต' }).click()
+  await expect(page.getByRole('button', { name: 'All floors' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.flow-endpoints')).toContainText('198.51.100.20')
+  await expect(page.locator('.flow-vlans')).toContainText('เข้าจากอินเทอร์เน็ต')
+  await completeRoute(page)
+  await expect(page.locator('.flow-story')).toContainText('DNAT')
+  await expect(page.locator('.flow-steps li code').last()).toHaveText('192.168.50.10')
+  await expect(page.locator('.flow-steps li code').nth(1)).toHaveText('192.168.99.1')
+  await expect(page.locator('.result-banner strong')).toHaveText('Delivered')
+  await page.getByRole('combobox', { name: 'ดูการทำงาน VLAN' }).selectOption('vlan-40')
+  await expect(page.getByRole('button', { name: 'F4', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.flow-vlans')).toContainText('VLAN 40')
+  await expect(page.locator('.flow-vlans > span')).toHaveCount(1)
+  await completeRoute(page)
+  await expect(page.locator('.result-banner strong')).toHaveText('Delivered')
+})
+
+test('Auto stays paused after manual stepping through the last hop', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Auto exhibition', exact: true }).click()
+  await page.getByRole('button', { name: 'Pause flow' }).click()
+  await completeRoute(page)
+  await expect(page.locator('.scenario-copy strong')).toHaveText('Internet access')
+  await page.waitForTimeout(3700)
+  await expect(page.locator('.scenario-copy strong')).toHaveText('Internet access')
+  await expect(page.getByRole('button', { name: 'Play flow', exact: true })).toBeVisible()
+})
+
+test('opening tools from Presentation leaves browser fullscreen consistently', async ({ page }) => {
+  await page.goto('/')
+  for (const tool of ['IP directory', 'Topology']) {
+    await page.getByRole('button', { name: 'Presentation', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'Exit fullscreen' })).toBeVisible()
+    await page
+      .getByRole('region', { name: 'Campus visualization' })
+      .getByRole('button', { name: tool, exact: true })
+      .click()
+    await expect(page.locator('.app')).toHaveClass(/mode-interactive/)
+    await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false)
+  }
+  await expect(page.getByRole('heading', { name: 'Network topology' })).toBeVisible()
+})
+
+test('mobile Auto navigation works and per-floor IP labels stay clear of controls', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  for (const [item, heading] of [
+    ['Wireless', 'Wireless networks'],
+    ['IP directory', 'รายการ IP ทุกอุปกรณ์'],
+    ['Topology', 'Network topology'],
+  ]) {
+    await page.getByRole('button', { name: 'Auto exhibition', exact: true }).click()
+    await page.getByRole('button', { name: 'Menu' }).click()
+    await page.getByRole('navigation').getByRole('button', { name: item, exact: true }).click()
+    await expect(page.locator('.app')).toHaveClass(/mode-interactive/)
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
+  }
+  await page.getByRole('button', { name: 'Reset simulation' }).click()
+  await page.getByRole('button', { name: 'Show all device IPs' }).click()
+  await expect(page.getByRole('button', { name: 'F1', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.getByRole('button', { name: 'F2', exact: true }).click()
+  await expect(page.locator('.ip-mobile-hint')).toBeVisible()
+  const labels = page.locator('[data-device-ip]')
+  await expect(labels).toHaveCount(43)
+  await expect
+    .poll(() =>
+      labels.evaluateAll((items) => ({
+        visible: items.filter((element) => getComputedStyle(element).visibility === 'visible')
+          .length,
+        obstructed: items.filter((element) => {
+          if (getComputedStyle(element).visibility !== 'visible') return false
+          const r = element.getBoundingClientRect()
+          return [...document.querySelectorAll('[data-label-obstruction]')].some((hud) => {
+            const o = hud.getBoundingClientRect()
+            return (
+              o.width > 0 &&
+              o.height > 0 &&
+              r.left < o.right &&
+              r.right > o.left &&
+              r.top < o.bottom &&
+              r.bottom > o.top
+            )
+          })
+        }).length,
+      })),
+    )
+    .toEqual({ visible: 43, obstructed: 0 })
+
+  await page
+    .getByRole('region', { name: 'Campus visualization' })
+    .getByRole('button', { name: 'IP directory', exact: true })
+    .click()
+  await page.getByRole('searchbox').fill('192.168.50.10')
+  await page.locator('.address-list button').click()
+  await expect(page.getByLabel('Selected device')).toHaveValue('server-1')
+  await expect(page.locator('.viewport')).toBeInViewport({ ratio: 0.8 })
 })

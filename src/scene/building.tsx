@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { SceneLabel } from './SceneLabel'
 import { building, floors } from '../config/topology'
 import { partitions, roomBounds } from '../config/floorplan'
-import { useSimulator } from '../stores/simulator'
+import { isFlowFocused, useSimulator } from '../stores/simulator'
 import type { Device, Vec3 } from '../types/network'
 import { Blocks, type Block } from './geometry'
 
@@ -23,10 +23,7 @@ export function getElevation(floor: number, exploded: boolean) {
   return floor > 0 ? (floor - 1) * (building.floorHeight + (exploded ? 3 : 0)) : 0
 }
 
-export const showFloor = (floor: number, selected: number, isolate: boolean) =>
-  floor === 0
-    ? selected === 0
-    : selected === 0 || selected === floor || (!isolate && floor < selected)
+export { showFloor } from '../config/floorplan'
 
 type AddBlock = (at: Vec3, size: Vec3, color: string) => void
 
@@ -230,6 +227,7 @@ const floorMeshes = floors.map(floorShell)
 
 export function Floor({ id, devices }: { id: number; devices: Device[] }) {
   const scene = useSimulator((s) => s.scene)
+  const focus = useSimulator(isFlowFocused)
   const floor = floors[id - 1]
   const mesh = floorMeshes[id - 1]
   const desks = useMemo(() => {
@@ -265,6 +263,7 @@ export function Floor({ id, devices }: { id: number; devices: Device[] }) {
       )}
       <SceneLabel at={[-18.9, 0.12, 8.2]} kind="floor" text={'F' + floor.id} color={floor.color} />
       {scene.roomLabels &&
+        !focus &&
         roomBounds.map(([x1, x2, z1, z2], index) => (
           <SceneLabel
             key={index}

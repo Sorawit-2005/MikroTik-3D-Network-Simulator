@@ -12,7 +12,7 @@ import { Grid, OrbitControls } from '@react-three/drei'
 import { Vector3 } from 'three'
 import { TriangleAlert } from 'lucide-react'
 import { floors } from '../config/topology'
-import { useSimulator } from '../stores/simulator'
+import { isFlowFocused, useSimulator } from '../stores/simulator'
 import { Floor, getElevation, showFloor } from './building'
 import { Devices, visibleDevices, worldPosition } from './deviceModels'
 import { Links, Packets } from './networkLayers'
@@ -26,7 +26,7 @@ function Camera() {
   const cam = useThree((state) => state.camera)
   const aspect = useThree((state) => state.size.width / state.size.height)
   const mode = useSimulator((s) => s.mode)
-  const playback = useSimulator((s) => s.playback)
+  const autoAdvance = useSimulator((s) => s.autoAdvance)
   const revision = useSimulator((s) => s.cameraRevision)
   const view = useSimulator((s) => s.camera)
   const focused = useSimulator((s) => s.topology.devices.find(({ id }) => id === s.cameraDevice))
@@ -96,13 +96,7 @@ function Camera() {
       minDistance={15}
       maxDistance={210}
       maxPolarAngle={Math.PI * 0.515}
-      autoRotate={
-        mode === 'auto' &&
-        view === 'iso' &&
-        !coverage &&
-        playback !== 'paused' &&
-        playback !== 'stopped'
-      }
+      autoRotate={mode === 'auto' && view === 'iso' && !coverage && autoAdvance}
       autoRotateSpeed={0.65}
       onStart={() => {
         path.current = null
@@ -115,6 +109,8 @@ function Camera() {
 function World() {
   const topology = useSimulator((s) => s.topology)
   const scene = useSimulator((s) => s.scene)
+  const focus = useSimulator(isFlowFocused)
+  const light = focus ? 0.22 : 1
   const visible = useMemo(
     () => visibleDevices(topology, scene.floor, scene.hideUpper),
     [topology, scene.floor, scene.hideUpper],
@@ -125,12 +121,12 @@ function World() {
   )
   return (
     <>
-      <color attach="background" args={['#111f2c']} />
-      <fog attach="fog" args={['#111f2c', 92, 165]} />
-      <ambientLight intensity={0.85} color="#e4f0ff" />
-      <hemisphereLight args={['#dbeeff', '#5e666a', 1.65]} />
-      <directionalLight position={[13, 32, 21]} intensity={2.3} color="#fff1dc" />
-      <directionalLight position={[-21, 10, -25]} intensity={0.85} color="#8fcbf0" />
+      <color attach="background" args={[focus ? '#07131e' : '#111f2c']} />
+      <fog attach="fog" args={[focus ? '#07131e' : '#111f2c', 92, 165]} />
+      <ambientLight intensity={0.85 * light} color="#e4f0ff" />
+      <hemisphereLight args={['#dbeeff', '#5e666a', 1.65 * light]} />
+      <directionalLight position={[13, 32, 21]} intensity={2.3 * light} color="#fff1dc" />
+      <directionalLight position={[-21, 10, -25]} intensity={0.85 * light} color="#8fcbf0" />
       <Grid
         position={[0, -1.27, 0]}
         args={[115, 115]}
@@ -139,8 +135,8 @@ function World() {
         sectionSize={10}
         cellThickness={0.55}
         sectionThickness={0.85}
-        cellColor="#284158"
-        sectionColor="#3a5b76"
+        cellColor={focus ? '#142837' : '#284158'}
+        sectionColor={focus ? '#233847' : '#3a5b76'}
         fadeDistance={100}
         fadeStrength={1.4}
       />

@@ -661,3 +661,53 @@
     padding-inline: 4px;
   }
 }
+
+#campus-scene {
+  scroll-margin-top: 76px;
+}
+.visitor-start .vlan-demo-picker {
+  width: auto;
+  max-width: 100%;
+  min-height: 39px;
+  font-size: 12px;
+  color: #bde7f5;
+}
+.vlan-run {
+  width: 100%;
+  margin-bottom: 10px;
+}
+.policy-wan-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #a0bad0;
+  font-size: 10px;
+}
+.scene-step .route-hidden-note {
+  color: #ffdc91;
+}
+.flow-focused .campus-panel {
+  border-color: #3b627a;
+}
+.flow-focused .viewport-tag {
+  background: #0a1723ea;
+  color: #a6cadd;
+}
+.ip-mobile-hint {
+  display: none;
+}
+@media (max-width: 740px) {
+  #campus-scene {
+    scroll-margin-top: 65px;
+  }
+  .visitor-start .vlan-demo-picker {
+    width: 100%;
+  }
+  .ip-mobile-hint {
+    display: block;
+    padding: 5px 8px;
+    margin: 0;
+    background: #112735;
+    color: #c0dfec;
+    font-size: 11px;
+  }
+}

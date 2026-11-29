@@ -15,7 +15,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { floors } from '../config/topology'
-import { useSimulator } from '../stores/simulator'
+import { useSimulator, type View } from '../stores/simulator'
 import { AddressToggle, FlowControls, SceneStep } from './OpenHouseFlow'
 import { IconButton, deviceIcons } from './ui'
 
@@ -70,7 +70,7 @@ function TopologyMap() {
 function RfLegend() {
   const rf = useSimulator((s) => s.rf)
   return (
-    <div className="rf-legend">
+    <div className="rf-legend" data-label-obstruction>
       <Signal size={14} />
       <span>แผนที่ความแรง Wi-Fi · {rf.band} GHz</span>
       <div className="rf-scale" />
@@ -94,21 +94,22 @@ function RfLegend() {
   )
 }
 
-export function CampusView() {
+export function CampusView({ navigate }: { navigate: (view: View) => void }) {
   const { view, scene, mode, camera, topology, setView, setScene, setCamera, result, playback } =
     useSimulator()
   const isTopology = view === 'topology' && mode === 'interactive'
   const vlan = topology.vlans.find(({ id }) => id === scene.vlan)
   function toggleCoverage() {
     const coverage = !scene.coverage
-    if (coverage && mode === 'interactive') {
+    if (coverage) {
+      if (mode === 'interactive') setView('wlan')
+      else navigate('wlan')
       setScene({ coverage, floor: scene.floor || 2 })
-      setView('wlan')
       setCamera('top')
     } else setScene({ coverage })
   }
   return (
-    <section className="panel campus-panel" aria-label="Campus visualization">
+    <section className="panel campus-panel" id="campus-scene" aria-label="Campus visualization">
       <div className="panel-head campus-head">
         <div className="panel-heading">
           <span className="panel-icon">
@@ -124,15 +125,7 @@ export function CampusView() {
             className="secondary address-shortcut"
             aria-label="IP directory"
             title="ค้นหา IP ทุกอุปกรณ์"
-            onClick={() => {
-              useSimulator.getState().setMode('interactive')
-              setView('addresses')
-              if (window.innerWidth <= 740) {
-                document
-                  .getElementById('campus-information')
-                  ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-              }
-            }}
+            onClick={() => navigate('addresses')}
           >
             <Hash size={15} /> <span>รายการ IP</span>
           </button>
@@ -147,10 +140,7 @@ export function CampusView() {
             <button
               className={isTopology ? 'chosen' : ''}
               aria-pressed={isTopology}
-              onClick={() => {
-                useSimulator.getState().setMode('interactive')
-                setView('topology')
-              }}
+              onClick={() => navigate('topology')}
             >
               <Network size={15} /> Topology
             </button>
@@ -167,7 +157,12 @@ export function CampusView() {
                 className={scene.floor === floor ? 'chosen' : ''}
                 aria-pressed={scene.floor === floor}
                 title={floor ? floors[floor - 1].thai : 'แสดงทุกชั้น'}
-                onClick={() => setScene({ floor })}
+                onClick={() =>
+                  setScene({
+                    floor,
+                    ipLabels: floor || window.innerWidth > 740 ? scene.ipLabels : false,
+                  })
+                }
               >
                 {floor ? 'F' + floor : 'All floors'}
               </button>
@@ -201,6 +196,9 @@ export function CampusView() {
           </div>
         </div>
       )}
+      {scene.ipLabels && !isTopology && (
+        <p className="ip-mobile-hint">บนจอเล็ก แสดงป้าย IP ทีละชั้น · ใช้รายการ IP เพื่อค้นหาทุกอุปกรณ์</p>
+      )}
       <div
         className={'viewport' + (isTopology ? ' topology-viewport' : '')}
         aria-label={isTopology ? 'Topology map' : 'Interactive 3D building'}
@@ -219,13 +217,13 @@ export function CampusView() {
             >
               <NetworkScene />
             </Suspense>
-            <div className="viewport-tag">
+            <div className="viewport-tag" data-label-obstruction>
               <i className="status-dot" />
               {scene.floor
                 ? 'F' + scene.floor + ' · ' + floors[scene.floor - 1].short
                 : 'CAMPUS MODEL'}
             </div>
-            <div className="camera-controls">
+            <div className="camera-controls" data-label-obstruction>
               <IconButton icon={RotateCcw} label="Reset camera" onClick={() => setCamera('iso')} />
               <IconButton
                 icon={Focus}
@@ -263,7 +261,7 @@ export function CampusView() {
             </div>
             {scene.coverage && <RfLegend />}
             {!result && mode === 'interactive' && (
-              <div className="viewport-instructions">
+              <div className="viewport-instructions" data-label-obstruction>
                 <Move size={13} /> ลากเพื่อหมุน <span /> เลื่อนเพื่อซูม
               </div>
             )}

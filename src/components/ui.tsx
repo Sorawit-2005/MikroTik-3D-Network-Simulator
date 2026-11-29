@@ -41,6 +41,14 @@ export function IconButton({
   )
 }
 
+export function scrollToCampusOnMobile() {
+  if (window.innerWidth <= 740) {
+    requestAnimationFrame(() =>
+      document.getElementById('campus-scene')?.scrollIntoView?.({ block: 'start' }),
+    )
+  }
+}
+
 export function Switch({
   label,
   checked,

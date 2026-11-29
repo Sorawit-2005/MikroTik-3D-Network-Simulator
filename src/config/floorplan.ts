@@ -6,6 +6,11 @@ export const roomBounds: [number, number, number, number][] = [
   [-2, 17, 2, 11],
 ]
 
+export const showFloor = (floor: number, selected: number, isolate: boolean) =>
+  floor === 0
+    ? selected === 0
+    : selected === 0 || selected === floor || (!isolate && floor < selected)
+
 export interface Partition {
   axis: 'x' | 'z'
   at: number

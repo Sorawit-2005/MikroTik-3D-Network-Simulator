@@ -107,6 +107,8 @@ export interface PacketResult {
   latency: number
   rule?: string
   nat?: boolean
+  wanDestination?: string
+  destinationNat?: { from: string; to: string }
 }
 
 export const deviceKinds: Record<DeviceType, string> = {

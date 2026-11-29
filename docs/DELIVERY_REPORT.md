@@ -58,3 +58,10 @@ Future work includes venue calibration, additional lab scenarios and a verified 
 - The 3D campus includes a plaza, detailed equipment, and separate lobby, laboratory, office and meeting-room models. Wi-Fi contours at −67, −75 and −85 dBm are sampled on a 0.25 m grid. Selecting an AP focuses its floor and shows a client associated with that AP in the active band when available.
 - All 104 internal IPs and the simulated Internet address are searchable. At Full HD, the 105 scene labels were visible together with non-overlapping label bounds.
 - The revised production version passed 29 Vitest checks and 3 Chrome regression checks. A separate Full HD browser test completed all six Auto Exhibition cases, verified the expected outcomes and VLAN labels, confirmed that stopping did not advance the scene, then resumed playback. It observed no non-local requests or browser errors.
+
+## Internet boundary and navigation update
+
+- The original six exhibition scenarios remain available. Auto also demonstrates approved inbound HTTPS through destination NAT and a denied inbound request. The outbound Internet scenario retains source NAT. All seven VLANs have a dedicated scenario.
+- Guided shortcuts frame the route. The route view dims the surroundings, and the playback toolbar can restore full lighting. The manual packet lab preserves the current floor and identifies a route step outside the visible floors.
+- Auto stays paused when stepped to the end. Mobile menu destinations open correctly, opening tools from Presentation exits fullscreen, and selecting a mobile IP result scrolls to the scene. Mobile labels are presented by floor and avoid the viewport controls.
+- The production build, lint and 39 Vitest checks passed. Seven Chrome checks passed. A separate Full HD run played all eight Auto scenarios in order and returned to the first without non-local requests or browser errors. The Chrome responsive check verified 43 visible floor 2 IP labels at 390 × 844 with zero overlaps with the controls. The Full HD check showed all 105 addresses.

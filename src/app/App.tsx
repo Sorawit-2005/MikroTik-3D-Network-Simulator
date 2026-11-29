@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   Activity,
   ArrowDownUp,
+  ArrowDownLeft,
   Box,
   ChevronDown,
   CircleDot,
@@ -29,8 +30,15 @@ import { CampusView } from '../components/CampusView'
 import { Inspector } from '../components/Inspector'
 import { EventLogs, SimulationLab } from '../components/SimulationLab'
 import { IconButton } from '../components/ui'
-import { scenarios } from '../simulation/scenarios'
-import { hopDuration, useSimulator, type DisplayMode, type View } from '../stores/simulator'
+import { vlanNames } from '../simulation/flow'
+import { scenarios, vlanScenarios } from '../simulation/scenarios'
+import {
+  hopDuration,
+  isFlowFocused,
+  useSimulator,
+  type DisplayMode,
+  type View,
+} from '../stores/simulator'
 
 const TrafficChart = lazy(() => import('../components/TrafficChart'))
 
@@ -119,6 +127,7 @@ function Metrics() {
 
 function usePlayback() {
   const mode = useSimulator((s) => s.mode)
+  const autoAdvance = useSimulator((s) => s.autoAdvance)
   const playback = useSimulator((s) => s.playback),
     index = useSimulator((s) => s.hopIndex)
   const start = useSimulator((s) => s.hopStart),
@@ -133,14 +142,14 @@ function usePlayback() {
   }, [playback, index, start, elapsed, speed])
 
   useEffect(() => {
-    if (mode !== 'auto' || (playback !== 'complete' && playback !== 'idle')) return
+    if (mode !== 'auto' || !autoAdvance || (playback !== 'complete' && playback !== 'idle')) return
     const id = (scenarios.findIndex((item) => item.id === scenario) + 1) % scenarios.length
     const timer = window.setTimeout(
       () => useSimulator.getState().run(scenarios[id].id),
       playback === 'idle' ? 450 : 3400,
     )
     return () => window.clearTimeout(timer)
-  }, [mode, playback, scenario])
+  }, [autoAdvance, mode, playback, scenario])
 }
 
 export function App() {
@@ -151,6 +160,9 @@ export function App() {
   const setMode = useSimulator((s) => s.setMode),
     reset = useSimulator((s) => s.reset)
   const playback = useSimulator((s) => s.playback)
+  const autoAdvance = useSimulator((s) => s.autoAdvance)
+  const focus = useSimulator(isFlowFocused)
+  const activeScenario = useSimulator((s) => s.activeScenario)
   const [full, setFull] = useState(false)
   const [fullscreenError, setFullscreenError] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
@@ -170,25 +182,27 @@ export function App() {
     }
   }
   function activateMode(id: DisplayMode) {
-    if (id === mode) return
+    const previous = useSimulator.getState().mode
+    if (id === previous) return
     setMode(id)
     app.current?.scrollTo?.({ top: 0 })
     window.scrollTo({ top: 0 })
     if (id === 'auto') {
-      useSimulator.getState().setScene({ floor: 0, coverage: false, vlan: 0 })
+      useSimulator
+        .getState()
+        .setScene({ floor: 0, coverage: false, vlan: 0, ipLabels: false, flowFocus: true })
       useSimulator.getState().setCamera('iso')
       useSimulator.getState().run(scenarios[0].id)
     }
     if (id === 'presentation') void toggleFullscreen(true)
-    else if (mode === 'presentation' && full) void toggleFullscreen(false)
+    else if (previous === 'presentation' && document.fullscreenElement) void toggleFullscreen(false)
   }
   function startWalkthrough(id: string) {
-    const current = useSimulator.getState()
-    if (current.mode !== 'interactive') activateMode('interactive')
-    current.setView('building')
-    current.run(id)
+    navigate('building')
+    useSimulator.getState().runDemo(id)
   }
   function navigate(id: View) {
+    if (useSimulator.getState().mode !== 'interactive') activateMode('interactive')
     setView(id)
     setMobileNav(false)
     if (
@@ -213,7 +227,7 @@ export function App() {
     } else window.scrollTo({ top: 0, behavior: 'smooth' })
   }
   return (
-    <div className={'app mode-' + mode} ref={app}>
+    <div className={'app mode-' + mode + (focus ? ' flow-focused' : '')} ref={app}>
       <header className="app-header">
         <button
           className="brand"
@@ -327,12 +341,30 @@ export function App() {
               <button className="primary" onClick={() => startWalkthrough('internet')}>
                 <Globe2 size={17} /> ลองออกอินเทอร์เน็ต
               </button>
+              <button className="secondary" onClick={() => startWalkthrough('inbound')}>
+                <ArrowDownLeft size={17} /> ลองเข้าจากอินเทอร์เน็ต
+              </button>
               <button className="secondary" onClick={() => startWalkthrough('same-vlan')}>
                 <Send size={16} /> ลองส่งในตึก
               </button>
               <button className="secondary" onClick={() => activateMode('auto')}>
                 <TimerReset size={17} /> ดูเดโมอัตโนมัติ
               </button>
+              <select
+                className="vlan-demo-picker"
+                aria-label="ดูการทำงาน VLAN"
+                value={activeScenario.startsWith('vlan-') ? activeScenario : ''}
+                onChange={({ target }) => startWalkthrough(target.value)}
+              >
+                <option value="" disabled>
+                  ดูการทำงาน VLAN
+                </option>
+                {vlanScenarios.map(({ id, vlan }) => (
+                  <option key={id} value={id}>
+                    VLAN {vlan} · {vlanNames[vlan!]}
+                  </option>
+                ))}
+              </select>
               <button className="text-action" onClick={() => navigate('lab')}>
                 เลือกเครื่องเอง
               </button>
@@ -345,7 +377,7 @@ export function App() {
               <span lang="th">
                 {playback === 'stopped'
                   ? 'หยุดการสาธิตแล้ว'
-                  : playback === 'paused'
+                  : !autoAdvance
                     ? 'พักการสาธิตชั่วคราว'
                     : 'ระบบกำลังสาธิตอัตโนมัติ'}
               </span>
@@ -355,7 +387,7 @@ export function App() {
             </div>
           )}
           <div className="work-grid">
-            <CampusView />
+            <CampusView navigate={navigate} />
             <Inspector />
           </div>
           <SimulationLab />

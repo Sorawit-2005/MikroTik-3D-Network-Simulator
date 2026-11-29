@@ -14,11 +14,11 @@ Open [the local dashboard](http://127.0.0.1:4173/) in a browser with WebGL 2. Le
 
 ## Walk-up visitors
 
-1. On the first screen, choose **ลองออกอินเทอร์เน็ต** (Internet) or **ลองส่งในตึก** (local switching) to compare the two routes.
-2. Press **ดูเดโมอัตโนมัติ** to cycle through all six cases. Follow the arrow along the colored path, then read the current Thai step and IP addresses in the route panel. The final outcome appears after playback reaches the final step.
-3. Use the playback dock on the 3D scene to pause, advance one step, replay, or stop. Use **Take control** to return to Interactive.
+1. On the first screen, compare **ลองออกอินเทอร์เน็ต** (outbound Internet), **ลองเข้าจากอินเทอร์เน็ต** (inbound HTTPS) and **ลองส่งในตึก** (local switching). The guided shortcuts frame their routes.
+2. Press **ดูเดโมอัตโนมัติ** to cycle through all eight cases. Follow the arrow along the colored path, then read the current Thai step and IP addresses in the route panel. The final outcome appears after playback reaches the final step.
+3. Use the playback dock to pause, step, replay or stop. Manual stepping keeps Auto paused even at the final hop. Use the focus icon to alternate between full campus lighting and the dimmed route view.
 4. Choose **เลือกเครื่องเอง** to use the Packet simulator. Select a source, destination and service, then press **Send packet**. The floor and VLAN choices stay selected. Press **ดูเส้นทางทุกชั้น** if you want to see the entire route.
-5. Press **ป้าย IP** to label devices in the 3D scene. Use **รายการ IP** to search all addresses and select a result to bring that device into view.
+5. Use **ดูการทำงาน VLAN** to play a dedicated scenario for a VLAN. Press **ป้าย IP** to label devices in the scene. On a narrow screen, choose a floor for the labels or use **รายการ IP** to search the full inventory and jump to a device.
 
 ## Guided presentation
 
@@ -35,6 +35,7 @@ Open [the local dashboard](http://127.0.0.1:4173/) in a browser with WebGL 2. Le
    _ไฟร์วอลล์บล็อกข้อมูลจากผู้มาเยือนก่อนเข้าถึงฝ่ายบริหาร_
 7. **Cross-floor trunk**. Point out the tagged VLAN 20 frames between floors 2 and 3.
    _สาย Trunk ส่งแพ็กเก็ตข้ามชั้นโดยใช้แท็ก VLAN 20_
-8. Open **Packet details and hop timeline** for the protocol, tags, firewall decision and estimated latency. To compare the Wi-Fi footprint, open **Wi-Fi**, choose an AP and switch between 2.4 and 5 GHz. The view follows the AP to its floor. The thin contours mark −67, −75 and −85 dBm in the simulation.
+8. Compare **Inbound HTTPS** with **Inbound blocked**. The authorized flow translates the demo WAN address `198.51.100.20` to the academic server at `192.168.50.10`. A request to the same public address on a non-published port stops at MikroTik.
+9. Open **Packet details and hop timeline** for the protocol, tags, firewall decision and estimated latency. To compare the Wi-Fi footprint, open **Wi-Fi**, choose an AP and switch between 2.4 and 5 GHz. The view follows the AP to its floor. The thin contours mark −67, −75 and −85 dBm in the simulation.
 
 To show a trunk fault, switch to Interactive, open **VLANs**, enable **Remove VLAN 20 from F3 trunk**, and rerun **Cross-floor trunk**. To demonstrate a switch outage, select **Floor 2 Access Switch**, press **Simulate outage**, and rerun **Same VLAN**. Reset the simulation before returning to the public loop.

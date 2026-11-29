@@ -119,7 +119,19 @@ export function AddressLabels({ entries }: { entries: AddressLabel[] }) {
     dims.h = size.height
     world.copy(camera.matrixWorld)
     view.copy(camera.projectionMatrix)
-    const occupied: Rect[] = []
+    const canvas = gl.domElement
+    const origin = canvas.getBoundingClientRect()
+    const occupied: Rect[] = Array.from(
+      canvas.closest('.viewport')?.querySelectorAll('[data-label-obstruction]') ?? [],
+    )
+      .map((element) => element.getBoundingClientRect())
+      .filter(({ width, height }) => width > 0 && height > 0)
+      .map((rect) => ({
+        x: rect.left - origin.left + rect.width / 2,
+        y: rect.top - origin.top + rect.height / 2,
+        w: rect.width + 6,
+        h: rect.height + 5,
+      }))
     for (const item of layout.current) {
       if (resized) {
         item.w = item.label.offsetWidth
