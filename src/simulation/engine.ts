@@ -75,7 +75,7 @@ function findPath(
   }
 }
 
-function addressedVlan(device: Device, topology: Topology) {
+export function addressedVlan(device: Device, topology: Topology) {
   const parts = device.ip?.split('.') ?? []
   if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255))
     return
@@ -86,7 +86,16 @@ function addressedVlan(device: Device, topology: Topology) {
   )?.id
 }
 
-function wanLink(topo: Topology, gateway: Device, internet: Device) {
+export function vlanLane(topology: Topology, source: Device, destination: Device, vlan: number) {
+  if (source.status === 'offline' || destination.status === 'offline') return undefined
+  return findPath(topology, source, destination, (segment) => !portCheck(segment, vlan))
+}
+
+export function vlanLinkIssue(link: NetworkLink, from: Device, to: Device, vlan: number) {
+  return portCheck({ link, from, to }, vlan)
+}
+
+export function wanLink(topo: Topology, gateway: Device, internet: Device) {
   if (internet.status === 'offline') return
   return topo.links.find((link) => {
     if (link.kind !== 'wan' || !link.enabled) return false
@@ -205,7 +214,7 @@ export function simulate(topo: Topology, request: PacketRequest): PacketResult {
   }
 
   const walk = (start: Device, end: Device, vlan: number) => {
-    const path = findPath(topo, start, end, (segment) => !portCheck(segment, vlan))
+    const path = vlanLane(topo, start, end, vlan)
     if (path) {
       path.forEach((segment) => append(segment, vlan))
       return

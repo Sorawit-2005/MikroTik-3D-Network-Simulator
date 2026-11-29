@@ -18,6 +18,7 @@ import { floors } from '../config/topology'
 import { useSimulator, type View } from '../stores/simulator'
 import { AddressToggle, FlowControls, SceneStep } from './OpenHouseFlow'
 import { IconButton, deviceIcons } from './ui'
+import { VlanTools, VlanTopology } from './VlanTopology'
 
 const NetworkScene = lazy(() => import('../scene/NetworkScene'))
 
@@ -196,6 +197,7 @@ export function CampusView({ navigate }: { navigate: (view: View) => void }) {
           </div>
         </div>
       )}
+      {isTopology && <VlanTools />}
       {scene.ipLabels && !isTopology && (
         <p className="ip-mobile-hint">บนจอเล็ก แสดงป้าย IP ทีละชั้น · ใช้รายการ IP เพื่อค้นหาทุกอุปกรณ์</p>
       )}
@@ -204,7 +206,11 @@ export function CampusView({ navigate }: { navigate: (view: View) => void }) {
         aria-label={isTopology ? 'Topology map' : 'Interactive 3D building'}
       >
         {isTopology ? (
-          <TopologyMap />
+          vlan ? (
+            <VlanTopology vlan={vlan.id} key={vlan.id} />
+          ) : (
+            <TopologyMap />
+          )
         ) : (
           <>
             <Suspense

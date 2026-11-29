@@ -711,3 +711,264 @@
     font-size: 11px;
   }
 }
+
+.request-warning {
+  color: #ffcd86;
+  background: #342a24;
+  border: 1px solid #6b5640;
+  border-radius: 6px;
+  padding: 7px 9px;
+  margin: 8px 0 0;
+  font-size: 12px;
+}
+
+.vlan-map-tools,
+.vlan-map-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.vlan-map-tools {
+  padding: 8px 12px;
+  border-bottom: 1px solid #2a3b50;
+  background: #111f2e;
+}
+
+.vlan-map-tools label,
+.vlan-map-head label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #b4cdde;
+}
+
+.vlan-map-tools select,
+.vlan-map-head select {
+  width: auto;
+  min-height: 33px;
+  max-width: 100%;
+}
+
+.vlan-map-tools button,
+.vlan-wan-tests button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 33px;
+}
+
+.topology-viewport > .vlan-map {
+  height: 100%;
+  padding: 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  color: #d7e9f5;
+  background: radial-gradient(circle at 30% 10%, #173146, #101b2a 69%);
+}
+
+.vlan-map-head {
+  position: sticky;
+  top: -12px;
+  z-index: 3;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding: 6px 8px;
+  border: 1px solid #30475e;
+  border-radius: 6px;
+  background: #15283b;
+}
+
+.vlan-map-head > div,
+.vlan-map-gateways > div,
+.vlan-map-node > span,
+.vlan-route-steps li {
+  display: grid;
+  gap: 2px;
+}
+
+.vlan-map-head strong {
+  font-size: 16px;
+  color: var(--map-vlan);
+}
+
+.vlan-map small,
+.vlan-map-caption {
+  font-size: 11px;
+  color: #abc2d4;
+}
+
+.vlan-map-caption {
+  margin: 7px 0 9px;
+}
+
+.vlan-map-gateways {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.vlan-map-gateways > div,
+.vlan-map-gateways > .vlan-map-node {
+  width: auto;
+  min-width: 90px;
+  padding: 5px 7px;
+  border: 1px solid #35536c;
+  border-radius: 6px;
+  background: #14283a;
+  font-size: 11px;
+}
+
+.vlan-map-gateways > span {
+  align-self: center;
+  color: var(--map-vlan);
+}
+
+.vlan-map-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(185px, 1fr);
+  align-items: start;
+  gap: 9px;
+}
+
+.vlan-map-floors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  align-items: start;
+  gap: 7px;
+}
+
+.vlan-floor-card,
+.vlan-route-card {
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid #30475e;
+  border-radius: 6px;
+  background: #142335;
+}
+
+.vlan-route-card {
+  position: sticky;
+  top: 42px;
+  scroll-margin-top: 81px;
+  border-color: color-mix(in srgb, var(--map-vlan) 31%, #30475e);
+}
+
+.vlan-floor-card h3,
+.vlan-route-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 5px;
+  font-size: 12px;
+}
+
+.vlan-map-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  width: 100%;
+  margin: 3px 0;
+  padding: 4px 5px;
+  border-radius: 5px;
+  border: 1px solid #35475b;
+  background: #152c40;
+  color: #dbeaf6;
+  font-size: 11px;
+}
+
+.vlan-map-node strong {
+  overflow-wrap: anywhere;
+}
+
+.vlan-map-node small,
+.vlan-route-steps small {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  overflow-wrap: anywhere;
+}
+
+.vlan-map-node:hover,
+.vlan-map-node.chosen {
+  border-color: var(--map-vlan);
+  background: color-mix(in srgb, var(--map-vlan) 16%, #173246);
+}
+
+.vlan-map-node svg {
+  flex-shrink: 0;
+  color: #ffae86;
+}
+
+.vlan-branch {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  gap: 3px;
+  margin-top: 4px;
+  color: #9bc5dc;
+}
+
+.vlan-branch > svg {
+  margin-top: 6px;
+}
+
+.vlan-leaf {
+  padding-left: 7px;
+  margin-left: 3px;
+  border-left: 1px solid #44627a;
+}
+
+.vlan-route-steps {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 6px 0 8px;
+  padding: 0;
+}
+
+.vlan-route-steps li {
+  padding: 4px 6px;
+  border-left: 2px solid var(--map-vlan);
+  border-radius: 2px 5px 5px 2px;
+  background: #101d2c;
+  font-size: 11px;
+}
+
+.vlan-wan-tests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.vlan-wan-tests button {
+  min-height: 28px;
+  padding: 4px;
+}
+
+.vlan-empty {
+  color: #adc8dd;
+  padding: 12px;
+}
+
+@media (max-width: 740px) {
+  .vlan-map-tools {
+    padding: 5px 7px;
+  }
+  .vlan-map-tools label {
+    flex-basis: 100%;
+  }
+  .vlan-map-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vlan-route-card {
+    position: static;
+    order: -1;
+  }
+  .vlan-map-head label {
+    flex-basis: 100%;
+  }
+}

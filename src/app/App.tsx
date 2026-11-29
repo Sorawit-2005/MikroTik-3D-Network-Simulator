@@ -162,7 +162,8 @@ export function App() {
   const playback = useSimulator((s) => s.playback)
   const autoAdvance = useSimulator((s) => s.autoAdvance)
   const focus = useSimulator(isFlowFocused)
-  const activeScenario = useSimulator((s) => s.activeScenario)
+  const vlan = useSimulator((s) => s.scene.vlan)
+  const setVlan = useSimulator((s) => s.setVlan)
   const [full, setFull] = useState(false)
   const [fullscreenError, setFullscreenError] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
@@ -353,18 +354,22 @@ export function App() {
               <select
                 className="vlan-demo-picker"
                 aria-label="ดูการทำงาน VLAN"
-                value={activeScenario.startsWith('vlan-') ? activeScenario : ''}
-                onChange={({ target }) => startWalkthrough(target.value)}
+                value={vlan ? 'vlan-' + vlan : 'all'}
+                onChange={({ target }) => {
+                  if (target.value === 'all') setVlan(0)
+                  else startWalkthrough(target.value)
+                }}
               >
-                <option value="" disabled>
-                  ดูการทำงาน VLAN
-                </option>
+                <option value="all">ดูทุก VLAN</option>
                 {vlanScenarios.map(({ id, vlan }) => (
                   <option key={id} value={id}>
                     VLAN {vlan} · {vlanNames[vlan!]}
                   </option>
                 ))}
               </select>
+              <button className="secondary" onClick={() => navigate('topology')}>
+                <Network size={15} /> ผังและไฟล์ VLAN
+              </button>
               <button className="text-action" onClick={() => navigate('lab')}>
                 เลือกเครื่องเอง
               </button>

@@ -34,7 +34,7 @@ const roles: Record<Device['type'], string> = {
   internet: 'อินเทอร์เน็ต',
 }
 
-export function deviceRole(device?: Device) {
+export function deviceRole(device?: Pick<Device, 'type'>) {
   return device ? roles[device.type] : 'อุปกรณ์'
 }
 

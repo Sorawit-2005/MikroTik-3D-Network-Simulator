@@ -41,12 +41,14 @@ export function IconButton({
   )
 }
 
+export function scrollToCampus() {
+  requestAnimationFrame(() =>
+    document.getElementById('campus-scene')?.scrollIntoView?.({ block: 'start' }),
+  )
+}
+
 export function scrollToCampusOnMobile() {
-  if (window.innerWidth <= 740) {
-    requestAnimationFrame(() =>
-      document.getElementById('campus-scene')?.scrollIntoView?.({ block: 'start' }),
-    )
-  }
+  if (window.innerWidth <= 740) scrollToCampus()
 }
 
 export function Switch({

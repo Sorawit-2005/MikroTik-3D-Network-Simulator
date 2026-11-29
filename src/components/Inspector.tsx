@@ -32,6 +32,7 @@ function DevicesPanel({ topology }: { topology: Topology }) {
   const select = useSimulator((s) => s.select)
   const setScene = useSimulator((s) => s.setScene)
   const toggleFailure = useSimulator((s) => s.toggleFailure)
+  const { setVlan, setRequest, request } = useSimulator()
   const [tab, setTab] = useState<'details' | 'ports'>('details')
   const device = topology.devices.find(({ id }) => id === selected)
   if (!device) return <p className="muted">Select a device in the campus model or topology.</p>
@@ -120,7 +121,7 @@ function DevicesPanel({ topology }: { topology: Topology }) {
                 .map(({ id, color }) => (
                   <button
                     key={id}
-                    onClick={() => setScene({ vlan: id })}
+                    onClick={() => setVlan(id)}
                     title={'Filter VLAN ' + id}
                     style={{ color }}
                   >
@@ -156,6 +157,28 @@ function DevicesPanel({ topology }: { topology: Topology }) {
         <PortList device={device} />
       )}
       <div className="device-actions">
+        <button
+          className="secondary"
+          aria-pressed={request.source === selected}
+          onClick={() => setRequest({ source: selected })}
+        >
+          ใช้เป็นต้นทาง
+        </button>
+        <button
+          className="secondary"
+          aria-pressed={request.destination === selected}
+          onClick={() => setRequest({ destination: selected })}
+        >
+          ใช้เป็นปลายทาง
+        </button>
+        <button
+          className="secondary"
+          onClick={() =>
+            document.getElementById('simulation-lab')?.scrollIntoView?.({ block: 'start' })
+          }
+        >
+          เปิดตัวส่งแพ็กเก็ต
+        </button>
         <button
           className="secondary"
           disabled={!device.floor}
@@ -211,11 +234,10 @@ function PortList({ device }: { device: Device }) {
 
 function VlansPanel() {
   const scene = useSimulator((s) => s.scene)
-  const setScene = useSimulator((s) => s.setScene)
   const vlans = useSimulator((s) => s.topology.vlans)
   const restricted = useSimulator((s) => s.restricted)
   const restrict = useSimulator((s) => s.toggleRestriction)
-  const { runDemo, setView } = useSimulator()
+  const { runDemo, setView, setVlan } = useSimulator()
   return (
     <>
       <p className="panel-description">
@@ -223,7 +245,7 @@ function VlansPanel() {
         VLANs.
       </p>
       <div className="vlan-list">
-        <button className={!scene.vlan ? 'chosen' : ''} onClick={() => setScene({ vlan: 0 })}>
+        <button className={!scene.vlan ? 'chosen' : ''} onClick={() => setVlan(0)}>
           <span>Show all VLANs</span>
           <ChevronRight size={15} />
         </button>
@@ -231,7 +253,7 @@ function VlansPanel() {
           <button
             key={vlan.id}
             className={scene.vlan === vlan.id ? 'chosen' : ''}
-            onClick={() => setScene({ vlan: vlan.id })}
+            onClick={() => setVlan(vlan.id)}
           >
             <i style={{ background: vlan.color }} />
             <span>
@@ -254,6 +276,15 @@ function VlansPanel() {
         }}
       >
         สาธิตการส่งใน VLAN {scene.vlan || 'ที่เลือก'}
+      </button>
+      <button
+        className="secondary vlan-run"
+        onClick={() => {
+          setView('topology')
+          scrollToCampusOnMobile()
+        }}
+      >
+        ดูผังและดาวน์โหลดข้อมูล
       </button>
       <Switch label="Remove VLAN 20 from F3 trunk" checked={restricted} onChange={restrict} />
     </>

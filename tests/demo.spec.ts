@@ -303,3 +303,78 @@ test('mobile Auto navigation works and per-floor IP labels stay clear of control
   await expect(page.getByLabel('Selected device')).toHaveValue('server-1')
   await expect(page.locator('.viewport')).toBeInViewport({ ratio: 0.8 })
 })
+
+test('returns from a VLAN demo to all VLANs in both views', async ({ page }) => {
+  await page.goto('/')
+  const picker = page.getByRole('combobox', { name: 'ดูการทำงาน VLAN' })
+  await picker.selectOption('vlan-20')
+  await expect(page.locator('.floor-filter')).toHaveText('VLAN 20')
+  await picker.selectOption('all')
+  await expect(page.getByRole('button', { name: 'All floors', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.floor-filter')).toHaveCount(0)
+  await expect(page.locator('.scene-step')).toHaveCount(0)
+  await picker.selectOption('vlan-20')
+  await page.getByRole('button', { name: 'ผังและไฟล์ VLAN' }).click()
+  await expect(page.getByRole('combobox', { name: 'VLAN diagram filter' })).toHaveValue('20')
+  await page.getByRole('combobox', { name: 'VLAN diagram filter' }).selectOption('0')
+  await expect(picker).toHaveValue('all')
+  await expect(page.locator('.topology-map')).toBeVisible()
+})
+
+test('manual packet shows local and cross-floor routes without stale endpoints', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'F4', exact: true }).click()
+  const source = page.getByRole('combobox', { name: 'Source device', exact: true })
+  const target = page.getByRole('combobox', { name: 'Destination device', exact: true })
+  const button = page.getByRole('button', { name: 'Send packet', exact: true })
+  await source.selectOption('pc-2-1')
+  await target.selectOption('pc-2-7')
+  await page.getByRole('combobox', { name: 'Service', exact: true }).selectOption('ping')
+  await button.click()
+  await expect(page.getByRole('button', { name: 'F2', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.viewport')).toBeInViewport({ ratio: 0.8 })
+  await expect(page.locator('[data-device-ip="pc-2-1"]')).toBeVisible()
+  await target.selectOption('pc-3-1')
+  await expect(page.locator('.scene-step')).toHaveCount(0)
+  await button.click()
+  await expect(page.getByRole('button', { name: 'All floors', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await completeRoute(page)
+  await expect(page.locator('.result-banner strong')).toHaveText('Delivered')
+  await target.selectOption('pc-2-1')
+  await expect(button).toBeDisabled()
+  await expect(page.locator('.request-warning')).toBeVisible()
+})
+
+test('VLAN view exposes WAN, floor switch, AP and client and exports the same data', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'ผังและไฟล์ VLAN' }).click()
+  await page.getByRole('combobox', { name: 'VLAN diagram filter' }).selectOption('20')
+  await page.getByRole('combobox', { name: 'VLAN diagram floor' }).selectOption('2')
+  await page.getByRole('button', { name: /^Student Phone 2\.1 / }).click()
+  await expect(page.getByLabel('Selected device')).toHaveValue('phone-2-1')
+  const route = page.getByRole('complementary', { name: 'VLAN device route' })
+  await expect(route.locator('.vlan-route-steps')).toContainText('Internet / WAN')
+  await expect(route.locator('.vlan-route-steps')).toContainText('Floor 2 Access Switch')
+  await expect(route.locator('.vlan-route-steps')).toContainText('Access Point')
+  await expect(route.locator('.vlan-route-steps')).toContainText('Student Phone 2.1')
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'ดาวน์โหลด VLAN 20' }).click()
+  expect((await download).suggestedFilename()).toBe('mikrotik-vlan-20-topology.json')
+  await route.getByRole('button', { name: /ทดสอบเข้า/ }).click()
+  await completeRoute(page)
+  await expect(page.locator('.result-banner strong')).toHaveText('Blocked')
+})

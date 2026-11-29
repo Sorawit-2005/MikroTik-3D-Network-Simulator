@@ -17,8 +17,8 @@ Open [the local dashboard](http://127.0.0.1:4173/) in a browser with WebGL 2. Le
 1. On the first screen, compare **ลองออกอินเทอร์เน็ต** (outbound Internet), **ลองเข้าจากอินเทอร์เน็ต** (inbound HTTPS) and **ลองส่งในตึก** (local switching). The guided shortcuts frame their routes.
 2. Press **ดูเดโมอัตโนมัติ** to cycle through all eight cases. Follow the arrow along the colored path, then read the current Thai step and IP addresses in the route panel. The final outcome appears after playback reaches the final step.
 3. Use the playback dock to pause, step, replay or stop. Manual stepping keeps Auto paused even at the final hop. Use the focus icon to alternate between full campus lighting and the dimmed route view.
-4. Choose **เลือกเครื่องเอง** to use the Packet simulator. Select a source, destination and service, then press **Send packet**. The floor and VLAN choices stay selected. Press **ดูเส้นทางทุกชั้น** if you want to see the entire route.
-5. Use **ดูการทำงาน VLAN** to play a dedicated scenario for a VLAN. Press **ป้าย IP** to label devices in the scene. On a narrow screen, choose a floor for the labels or use **รายการ IP** to search the full inventory and jump to a device.
+4. Choose **เลือกเครื่องเอง** to use the Packet simulator. Select a source, destination and service, then press **Send packet**. The app clears the previous path if you edit the form and frames the new route when you send. Same-floor delivery zooms to that floor, while cross-floor and WAN paths show the campus.
+5. Choose a VLAN on the first screen to play its scenario, or choose **ดูทุก VLAN** to clear the VLAN demo. Open **ผังและไฟล์ VLAN** to select a floor and device, inspect its path and try the simulated inbound or outbound HTTPS flow. The map supports JSON export for the selected VLAN or all VLANs. Press **ป้าย IP** to label devices in the scene. On a narrow screen, choose a floor for the labels or use **รายการ IP** to search the full inventory and jump to a device.
 
 ## Guided presentation
 

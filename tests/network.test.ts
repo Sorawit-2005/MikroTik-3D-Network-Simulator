@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createTopology } from '../src/config/topology'
 import { simulate } from '../src/simulation/engine'
 import { scenarios, vlanScenarios } from '../src/simulation/scenarios'
+import { buildVlanExport, getVlanReport } from '../src/simulation/vlanReport'
 import { associate, defaultRf, estimateRssi, referencePathLoss } from '../src/simulation/wireless'
 import { MikroTikDataProvider } from '../src/providers/MikroTikDataProvider'
 import { SimulationDataProvider } from '../src/providers/SimulationDataProvider'
@@ -201,5 +202,42 @@ describe('Internet boundary and VLAN demos', () => {
     expect(result.status).toBe('delivered')
     expect(new Set(result.hops.map((hop) => hop.vlan))).toEqual(new Set([vlan]))
     expect(result.hops.some(({ action }) => action === 'route')).toBe(false)
+  })
+})
+
+describe('VLAN topology export', () => {
+  it('exports the campus switch, serving AP and wireless client in path order', () => {
+    const topology = createTopology()
+    const report = getVlanReport(topology, 20)!
+    const phone = report.devices.find(({ id }) => id === 'phone-2-1')!
+    expect(phone.path?.devices).toEqual([
+      'router',
+      'core',
+      'switch-2',
+      phone.associatedAp,
+      'phone-2-1',
+    ])
+    expect(report.links.find(({ id }) => id === phone.path?.links.at(-1))?.kind).toBe('wireless')
+    expect(phone.wanHttps?.inbound.status).toBe('blocked')
+    expect(phone.wanHttps?.outbound.status).toBe('delivered')
+    expect(report.wan.external.type).toBe('internet')
+  })
+
+  it('retains isolated members and reports the restricted trunk', () => {
+    const report = getVlanReport(createTopology(undefined, [], true), 20)!
+    expect(report.devices.find(({ id }) => id === 'pc-3-1')?.path).toBeNull()
+    expect(report.links.find(({ id }) => id === 'core~switch-3')).toMatchObject({ active: false })
+  })
+
+  it('exports all seven VLANs and the WAN policy result for the published server', () => {
+    const data = buildVlanExport(createTopology())
+    expect(data.topology.map(({ vlan }) => vlan.id)).toEqual([10, 20, 30, 40, 50, 60, 99])
+    const server = data.topology
+      .find(({ vlan }) => vlan.id === 50)
+      ?.devices.find(({ id }) => id === 'server-1')
+    expect(server?.wanHttps?.inbound).toMatchObject({
+      status: 'delivered',
+      destinationNat: { from: '198.51.100.20', to: '192.168.50.10' },
+    })
   })
 })

@@ -68,6 +68,8 @@ interface Simulator {
   setView(view: View): void
   setMode(mode: DisplayMode): void
   setScene(scene: Partial<typeof defaultScene>): void
+  setVlan(vlan: number): void
+  send(request: PacketRequest): void
   setCamera(camera: CameraView, device?: string): void
   select(id: string): void
   setInspector(inspector: 'device' | 'route'): void
@@ -106,7 +108,7 @@ function recordResult(s: Simulator, result: PacketResult): Partial<Simulator> {
   }
 }
 
-function demoView(s: Simulator, result: PacketResult, vlan = 0): Partial<Simulator> {
+function demoView(s: Simulator, result: PacketResult, scenarioVlan?: number): Partial<Simulator> {
   const devices = new Map(s.topology.devices.map((device) => [device.id, device]))
   const origin = devices.get(result.request.source)
   const destination = devices.get(result.request.destination)
@@ -117,6 +119,8 @@ function demoView(s: Simulator, result: PacketResult, vlan = 0): Partial<Simulat
     result.hops.every(({ device }) => devices.get(device)?.floor === sourceFloor)
       ? sourceFloor
       : 0
+  const vlan =
+    scenarioVlan ?? (result.hops.some((hop) => hop.vlan === s.scene.vlan) ? s.scene.vlan : 0)
   return {
     scene: { ...s.scene, floor, vlan, coverage: false, ipLabels: false, flowFocus: true },
     camera: 'iso',
@@ -162,6 +166,14 @@ export const useSimulator = create<Simulator>((set, get) => ({
       scene: { ...s.scene, ...patch },
       cameraDevice: patch.floor === undefined ? s.cameraDevice : '',
     })),
+  setVlan: (vlan) =>
+    set((s) => ({
+      scene: { ...s.scene, vlan, ...(vlan ? {} : { floor: 0, ipLabels: false }) },
+      ...(vlan ? {} : { camera: 'iso', cameraDevice: '', cameraRevision: s.cameraRevision + 1 }),
+      ...(s.activeScenario.startsWith('vlan-') && s.activeScenario !== 'vlan-' + vlan
+        ? { ...playbackDefaults, activeScenario: '', inspector: 'device' as const }
+        : {}),
+    })),
   setCamera: (camera, cameraDevice = '') =>
     set((s) => ({ camera, cameraDevice, cameraRevision: s.cameraRevision + 1 })),
   select: (selected) => set({ selected, inspector: 'device' }),
@@ -192,7 +204,19 @@ export const useSimulator = create<Simulator>((set, get) => ({
       topology: provider.getTopology(s.rf, s.offline, !s.restricted),
       ...playbackDefaults,
     })),
-  setRequest: (patch) => set((s) => ({ request: { ...s.request, ...patch }, activeScenario: '' })),
+  setRequest: (patch) =>
+    set((s) => ({
+      ...playbackDefaults,
+      request: { ...s.request, ...patch },
+      activeScenario: '',
+      inspector: 'device',
+    })),
+  send: (request) => {
+    const state = get()
+    state.setRequest(request)
+    state.setView('building')
+    state.run(undefined, true)
+  },
   run: (scenarioId, focusDemo = false) =>
     set((s) => {
       const scenario = allScenarios.find(({ id }) => id === scenarioId)

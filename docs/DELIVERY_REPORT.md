@@ -65,3 +65,9 @@ Future work includes venue calibration, additional lab scenarios and a verified 
 - Guided shortcuts frame the route. The route view dims the surroundings, and the playback toolbar can restore full lighting. The manual packet lab preserves the current floor and identifies a route step outside the visible floors.
 - Auto stays paused when stepped to the end. Mobile menu destinations open correctly, opening tools from Presentation exits fullscreen, and selecting a mobile IP result scrolls to the scene. Mobile labels are presented by floor and avoid the viewport controls.
 - The production build, lint and 39 Vitest checks passed. Seven Chrome checks passed. A separate Full HD run played all eight Auto scenarios in order and returned to the first without non-local requests or browser errors. The Chrome responsive check verified 43 visible floor 2 IP labels at 390 × 844 with zero overlaps with the controls. The Full HD check showed all 105 addresses.
+
+## VLAN explorer and manual packet retest
+
+- Both VLAN selectors expose an All VLANs option. Clearing a VLAN demo restores the all-floor view and stops its old route. Editing packet endpoints or service removes the earlier trace. Sending frames the simulated route and scrolls to the 3D view. An inline message covers selecting the same source and destination.
+- The VLAN map groups real simulated members by floor, wired connection and serving AP. Device selection updates the inspector. The map shows both the LAN connection chain and the simulated HTTPS flow results through the WAN firewall. JSON snapshots include equipment, IPs, interfaces, link status and ordered hops in all seven VLANs.
+- Lint, the production build and 42 Vitest checks passed. Ten Chrome checks passed. The desktop and 390 px mobile flow map, downloads and the full Auto cycle were also exercised. Separate manual tests confirmed delivery on VLAN 20, Student-to-Admin denial and Staff-to-academic-server delivery.

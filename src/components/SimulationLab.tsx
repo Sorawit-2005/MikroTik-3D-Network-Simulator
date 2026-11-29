@@ -17,7 +17,7 @@ import {
 import { allScenarios, scenarios, services } from '../simulation/scenarios'
 import { useSimulator } from '../stores/simulator'
 import type { Device, PacketResult } from '../types/network'
-import { IconButton } from './ui'
+import { IconButton, scrollToCampus } from './ui'
 
 export const statusLabels: Record<PacketResult['status'], string> = {
   delivered: 'Delivered',
@@ -66,6 +66,7 @@ export function SimulationLab() {
     playback === 'paused' ? 'พักการส่งข้อมูล' : playback === 'stopped' ? 'หยุดการส่งข้อมูล' : 'กำลังส่งข้อมูล…'
   const currentScenario = allScenarios.find((s) => s.id === activeScenario)
   const candidates = topology.devices
+  const sameDevice = request.source === request.destination
   const service = services.find(
     (s) => s.protocol === request.protocol && ('port' in s ? s.port : undefined) === request.port,
   )
@@ -78,8 +79,10 @@ export function SimulationLab() {
   }
   const run = (id?: string) => {
     if (mode === 'auto') state.setMode('interactive')
-    if (state.view === 'topology') state.setView('building')
-    state.run(id)
+    if (!id && sameDevice) return
+    state.setView('building')
+    state.run(id, true)
+    scrollToCampus()
   }
   return (
     <section className="panel lab-panel" id="simulation-lab" aria-label="Packet simulation lab">
@@ -138,11 +141,16 @@ export function SimulationLab() {
               ))}
             </select>
           </label>
-          <button className="primary send" type="submit">
+          <button className="primary send" type="submit" disabled={sameDevice}>
             <Send size={16} />
             Send packet
           </button>
         </form>
+        {sameDevice && (
+          <p className="request-warning" role="status">
+            เลือกเครื่องต้นทางและปลายทางคนละเครื่องก่อนส่ง
+          </p>
+        )}
         <div className="preset-row" aria-label="Demo scenarios">
           <span>Scenarios</span>
           {scenarios.map((scenario) => (
