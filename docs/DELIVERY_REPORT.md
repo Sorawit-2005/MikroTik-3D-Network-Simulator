@@ -50,3 +50,11 @@ The desktop Chrome smoke run at 1440 × 900 observed about 145 requestAnimationF
 The educational RF and timing values are estimates. The app provides a device outage and a trunk fault toggle. DHCP DORA, automatic roaming, congestion and RouterOS connection testing are deferred. The MikroTik provider reports disconnected with no live metrics and is ready for a future read-only server integration. No real router or credentials are required.
 
 Future work includes venue calibration, additional lab scenarios and a verified read-only RouterOS provider.
+
+## Open House usability update
+
+- Three first-screen Thai controls start the Internet, internal VLAN and automatic demos.
+- The stage shows VLAN-colored traces, arrows, current device IP and a plain-language step. Outcomes are recorded only after completion. Manual playback preserves the selected floor and VLAN. Stopping the automatic demo requires an explicit play action to resume.
+- The 3D campus includes a plaza, detailed equipment, and separate lobby, laboratory, office and meeting-room models. Wi-Fi contours at −67, −75 and −85 dBm are sampled on a 0.25 m grid. Selecting an AP focuses its floor and shows a client associated with that AP in the active band when available.
+- All 104 internal IPs and the simulated Internet address are searchable. At Full HD, the 105 scene labels were visible together with non-overlapping label bounds.
+- The revised production version passed 29 Vitest checks and 3 Chrome regression checks. A separate Full HD browser test completed all six Auto Exhibition cases, verified the expected outcomes and VLAN labels, confirmed that stopping did not advance the scene, then resumed playback. It observed no non-local requests or browser errors.

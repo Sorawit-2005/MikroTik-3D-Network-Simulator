@@ -49,10 +49,46 @@ describe('Campus dashboard', () => {
     expect(useSimulator.getState().hopIndex).toBe(1)
     expect(useSimulator.getState().playback).toBe('paused')
   })
+  it('keeps the selected floor and VLAN and reports the outcome only when the packet arrives', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'F2' }))
+    await user.click(screen.getByRole('button', { name: 'VLANs' }))
+    await user.click(screen.getByRole('button', { name: /20 · Student/ }))
+    await user.click(screen.getByRole('button', { name: 'Same VLAN' }))
+    expect(useSimulator.getState().scene).toMatchObject({ floor: 2, vlan: 20 })
+    expect(useSimulator.getState().history).toHaveLength(0)
+    expect(screen.getByText('กำลังส่งข้อมูล…')).toBeVisible()
+    expect(
+      screen.queryByText('Delivered', { selector: '.result-banner strong' }),
+    ).not.toBeInTheDocument()
+    const step = screen.getByRole('button', { name: 'Step one hop' })
+    for (let i = 0; i < 3; i++) await user.click(step)
+    expect(screen.getByText('Delivered', { selector: '.result-banner strong' })).toBeVisible()
+    expect(useSimulator.getState().history).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Replay packet' }))
+    for (let i = 0; i < 3; i++) await user.click(step)
+    expect(useSimulator.getState().history).toHaveLength(1)
+  })
+  it('shows every device IP and focuses a device selected by its address', async () => {
+    render(<App />)
+    const user = userEvent.setup()
+    const shortcut = within(screen.getByRole('region', { name: 'Campus visualization' }))
+    await user.click(shortcut.getByRole('button', { name: 'IP directory' }))
+    const directory = within(screen.getByRole('complementary', { name: 'รายการ IP ทุกอุปกรณ์' }))
+    expect(directory.getByText('105 / 105 อุปกรณ์')).toBeVisible()
+    await user.type(directory.getByRole('searchbox'), '192.168.50.10')
+    expect(directory.getByText('1 / 105 อุปกรณ์')).toBeVisible()
+    await user.click(directory.getByRole('button', { name: /192.168.50.10/ }))
+    expect(useSimulator.getState().selected).toBe('server-1')
+    expect(useSimulator.getState().scene.floor).toBe(1)
+  })
   it('UI-005 resets packet history, floor, scene and playback', async () => {
     render(<App />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Firewall block' }))
+    const step = screen.getByRole('button', { name: 'Step one hop' })
+    while (!step.hasAttribute('disabled')) await user.click(step)
     expect(
       screen.getByText('Blocked by Guest network isolation at the MikroTik router.', {
         selector: '.result-banner span',

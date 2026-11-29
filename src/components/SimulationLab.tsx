@@ -1,6 +1,7 @@
 import {
   ArrowDownLeft,
   ArrowRight,
+  Activity,
   CheckCircle2,
   CircleAlert,
   FastForward,
@@ -46,7 +47,7 @@ function DevicePicker({
               .filter((d) => d.floor === floor)
               .map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.name}
+                  {d.name} · {d.ip ?? '—'}
                 </option>
               ))}
           </optgroup>
@@ -60,6 +61,9 @@ export function SimulationLab() {
   const state = useSimulator()
   const { topology, request, result, activeScenario, mode, playback, hopIndex } = state
   const now = result?.hops[hopIndex]
+  const completed = playback === 'complete'
+  const playbackCaption =
+    playback === 'paused' ? 'พักการส่งข้อมูล' : playback === 'stopped' ? 'หยุดการส่งข้อมูล' : 'กำลังส่งข้อมูล…'
   const currentScenario = scenarios.find((s) => s.id === activeScenario)
   const candidates = topology.devices.filter(
     (d) => !['router', 'core-switch', 'access-switch', 'access-point'].includes(d.type),
@@ -208,17 +212,24 @@ export function SimulationLab() {
         </div>
         {result && (
           <div className="result-area">
-            <div className={'result-banner ' + result.status} role="status">
-              {result.status === 'delivered' ? (
+            <div
+              className={'result-banner ' + (completed ? result.status : 'pending')}
+              role="status"
+            >
+              {!completed ? (
+                <Activity size={18} />
+              ) : result.status === 'delivered' ? (
                 <CheckCircle2 size={18} />
               ) : (
                 <CircleAlert size={18} />
               )}
               <div>
-                <strong>{statusLabels[result.status]}</strong>
-                <span>{result.reason}</span>
+                <strong>{completed ? statusLabels[result.status] : playbackCaption}</strong>
+                {completed && <span>{result.reason}</span>}
               </div>
-              <span className="estimate">{result.latency.toFixed(2)} ms estimated</span>
+              {completed && (
+                <span className="estimate">{result.latency.toFixed(2)} ms estimated</span>
+              )}
             </div>
             <details>
               <summary>
@@ -237,8 +248,8 @@ export function SimulationLab() {
                 <span>
                   VLAN {source?.vlans[0] ?? '—'} → {destination?.vlans[0] ?? 'WAN'}
                 </span>
-                {result.rule && <span>Rule · {result.rule}</span>}
-                {result.nat && <span>Source NAT applied</span>}
+                {completed && result.rule && <span>Rule · {result.rule}</span>}
+                {completed && result.nat && <span>Source NAT applied</span>}
               </div>
               <ol className="hop-list">
                 {result.hops.map((hop, index) => {
@@ -247,8 +258,16 @@ export function SimulationLab() {
                     <li key={index} className={index === hopIndex ? 'current' : ''}>
                       <span>{index + 1}</span>
                       <button onClick={() => state.select(hop.device)}>{device?.name}</button>
-                      <span>{hop.detail}</span>
-                      <b className={hop.action}>{hop.action}</b>
+                      <span>
+                        {(completed || index <= hopIndex) && playback !== 'stopped'
+                          ? hop.detail
+                          : 'รอถึงขั้นนี้…'}
+                      </span>
+                      <b className={hop.action}>
+                        {(completed || index <= hopIndex) && playback !== 'stopped'
+                          ? hop.action
+                          : '—'}
+                      </b>
                     </li>
                   )
                 })}

@@ -5,6 +5,8 @@ import {
   CircleHelp,
   Cpu,
   Info,
+  Hash,
+  Route,
   Radio,
   Shield,
   SlidersHorizontal,
@@ -16,6 +18,8 @@ import { MikroTikDataProvider } from '../providers/MikroTikDataProvider'
 import { useSimulator } from '../stores/simulator'
 import { deviceKinds, type Device, type Protocol, type Topology } from '../types/network'
 import { Switch, deviceIcons } from './ui'
+import { AddressDirectory } from './AddressDirectory'
+import { FlowPanel } from './OpenHouseFlow'
 
 function DevicesPanel({ topology }: { topology: Topology }) {
   const selected = useSimulator((s) => s.selected)
@@ -245,8 +249,16 @@ function WlanPanel() {
     setRf = useSimulator((s) => s.setRf)
   const setScene = useSimulator((s) => s.setScene),
     select = useSimulator((s) => s.select)
-  const client = topology.devices.find((d) => d.ssid && d.connectedDevices.length)
-  const ap = topology.devices.find((d) => d.id === client?.connectedDevices[0])
+  const setCamera = useSimulator((s) => s.setCamera)
+  const chosen = topology.devices.find((d) => d.id === scene.ap)
+  const client = topology.devices.find(
+    (d) =>
+      d.ssid &&
+      d.status === 'online' &&
+      d.band === rf.band &&
+      (chosen ? d.connectedDevices.includes(chosen.id) : d.connectedDevices.length > 0),
+  )
+  const ap = chosen ?? topology.devices.find((d) => d.id === client?.connectedDevices[0])
   return (
     <>
       <Switch
@@ -259,9 +271,12 @@ function WlanPanel() {
         <select
           value={scene.ap}
           onChange={(event) => {
-            const ap = event.target.value
-            if (ap) select(ap)
-            setScene({ ap, coverage: true })
+            const ap = topology.devices.find(({ id }) => id === event.target.value)
+            if (ap) {
+              select(ap.id)
+              setScene({ ap: ap.id, floor: ap.floor, coverage: true })
+              setCamera('top')
+            } else setScene({ ap: '', coverage: true })
           }}
         >
           <option value="">All active access points</option>
@@ -324,13 +339,22 @@ function WlanPanel() {
           </div>
         ))}
       </div>
-      {client && ap && (
-        <p className="panel-description">
-          Example association · {client.name} → {ap.name} ·{' '}
-          {Math.round(signalAt(ap, client.position, client.floor, { ...rf, band: client.band! }))}{' '}
-          dBm estimated
-        </p>
-      )}
+      <div className="rf-reading" lang="th">
+        {ap && (
+          <strong>
+            {ap.name} · ชั้น {ap.floor} · <code>{ap.ip}</code>
+          </strong>
+        )}
+        {ap && client ? (
+          <p>
+            {client.name} เชื่อมกับ AP นี้ที่ {rf.band} GHz ·{' '}
+            {Math.round(signalAt(ap, client.position, client.floor, rf))} dBm โดยประมาณ
+          </p>
+        ) : (
+          <p>{chosen?.status === 'offline' ? 'AP นี้ออฟไลน์' : 'ยังไม่มีลูกข่ายที่เชื่อมกับ AP นี้ในย่านที่เลือก'}</p>
+        )}
+        <small>เส้นขอบแสดงระดับสัญญาณจากการจำลองผนังและระยะทาง</small>
+      </div>
     </>
   )
 }
@@ -356,6 +380,7 @@ function SettingsPanel() {
           ['furniture', 'Furniture'],
           ['roomLabels', 'Room labels'],
           ['deviceLabels', 'Device labels'],
+          ['ipLabels', 'Show all device IPs'],
           ['links', 'Network links'],
           ['hideUpper', 'Isolate selected floor'],
         ] as const
@@ -501,15 +526,23 @@ function FirewallPanel() {
 export function Inspector() {
   const view = useSimulator((s) => s.view),
     topology = useSimulator((s) => s.topology)
-  const mode = useSimulator((s) => s.mode)
+  const { mode, inspector, result, setInspector } = useSimulator()
+  const contextualView =
+    view === 'vlan' ||
+    view === 'wlan' ||
+    view === 'firewall' ||
+    view === 'settings' ||
+    view === 'addresses'
   const context =
-    mode !== 'interactive'
-      ? 'device'
-      : view === 'vlan' || view === 'wlan' || view === 'firewall' || view === 'settings'
-        ? view
+    mode === 'interactive' && contextualView
+      ? view
+      : result && inspector === 'route'
+        ? 'route'
         : 'device'
   const config = {
     device: { title: 'Device inspector', icon: Cpu, body: <DevicesPanel topology={topology} /> },
+    route: { title: 'เส้นทางข้อมูล', icon: Route, body: <FlowPanel /> },
+    addresses: { title: 'รายการ IP ทุกอุปกรณ์', icon: Hash, body: <AddressDirectory /> },
     vlan: { title: 'VLAN segments', icon: Cable, body: <VlansPanel /> },
     wlan: { title: 'Wireless networks', icon: Radio, body: <WlanPanel /> },
     firewall: { title: 'Firewall policy', icon: Shield, body: <FirewallPanel /> },
@@ -517,7 +550,11 @@ export function Inspector() {
   }[context]
   const Icon = config.icon
   return (
-    <aside className="panel inspector" aria-label={config.title}>
+    <aside
+      className={'panel inspector inspector-' + context}
+      id="campus-information"
+      aria-label={config.title}
+    >
       <div className="panel-head">
         <div className="panel-heading">
           <span className="panel-icon">
@@ -525,11 +562,17 @@ export function Inspector() {
           </span>
           <h2>{config.title}</h2>
         </div>
-        <CircleHelp
-          size={17}
-          className="muted"
-          aria-label="Select a device or change the active network view"
-        />
+        {context === 'device' && result ? (
+          <button className="secondary" onClick={() => setInspector('route')}>
+            ดูเส้นทาง
+          </button>
+        ) : (
+          <CircleHelp
+            size={17}
+            className="muted"
+            aria-label="Select a device or change the active network view"
+          />
+        )}
       </div>
       <div className="inspector-body">{config.body}</div>
       <div className="inspector-footer">

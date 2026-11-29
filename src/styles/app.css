@@ -309,19 +309,6 @@ dd {
   gap: 15px;
   margin: 0 0 19px;
 }
-.eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #76c7dc;
-  font: 500 10px var(--mono);
-  letter-spacing: 0.15em;
-}
-.eyebrow span {
-  width: 12px;
-  height: 1px;
-  background: #68d6eb;
-}
 h1 {
   font-size: clamp(26px, 3vw, 38px);
   font-weight: 710;
@@ -604,7 +591,6 @@ h1 {
 .viewport-tag,
 .camera-controls,
 .viewport-instructions,
-.hop-bubble,
 .rf-legend {
   z-index: 2;
 }
@@ -652,31 +638,6 @@ h1 {
 }
 .scene-fallback strong {
   color: #e6f4ff;
-}
-.hop-bubble {
-  position: absolute;
-  top: 14px;
-  right: 58px;
-  max-width: min(46%, 400px);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid #356356;
-  background: #102628e8;
-  border-radius: 5px;
-  padding: 7px 9px;
-  color: #b1f0dc;
-  font-size: 11px;
-  pointer-events: none;
-}
-.hop-bubble.danger {
-  background: #341721e8;
-  border-color: #873c56;
-  color: #ffc3cf;
-}
-.hop-bubble.danger .status-dot {
-  background: #ff6d8a;
-  box-shadow: 0 0 10px #f15a70;
 }
 .rf-legend {
   position: absolute;
@@ -1579,8 +1540,6 @@ select:hover {
 .mode-presentation .dashboard-heading {
   margin-bottom: 12px;
 }
-.mode-auto .eyebrow,
-.mode-presentation .eyebrow,
 .mode-auto .dashboard-heading p,
 .mode-presentation .dashboard-heading p {
   display: none;
@@ -1865,58 +1824,6 @@ select:hover {
   }
 }
 
-.exhibit-dock {
-  position: absolute;
-  z-index: 3;
-  display: grid;
-  gap: 5px;
-  bottom: 11px;
-  left: 12px;
-  width: min(440px, calc(100% - 24px));
-}
-.exhibit-caption,
-.exhibit-transport {
-  display: grid;
-  gap: 6px;
-  border: 1px solid #375772;
-  border-radius: 7px;
-  background: #0c192aef;
-  padding: 8px 9px;
-}
-.exhibit-caption {
-  pointer-events: none;
-}
-.exhibit-caption > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-}
-.exhibit-caption strong {
-  color: #8cecff;
-  font-size: 15px;
-}
-.exhibit-caption span {
-  color: #e4f0fe;
-  font-size: 13px;
-}
-.exhibit-caption p {
-  color: #adc5dd;
-  font-size: 12px;
-}
-.exhibit-transport {
-  grid-template-columns: minmax(80px, 1fr) repeat(3, auto) auto;
-  align-items: center;
-  width: fit-content;
-  max-width: 100%;
-}
-.exhibit-transport select {
-  min-height: 31px;
-}
-.exhibit-transport .icon-button {
-  width: 30px;
-  height: 31px;
-}
 .policy-form {
   display: grid;
   grid-template-columns: 1fr 1fr;

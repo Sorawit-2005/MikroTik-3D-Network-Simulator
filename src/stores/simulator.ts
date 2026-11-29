@@ -15,9 +15,10 @@ export type View =
   | 'traffic'
   | 'lab'
   | 'settings'
+  | 'addresses'
 export type CameraView = 'iso' | 'top' | 'front'
 export type DisplayMode = 'interactive' | 'auto' | 'presentation'
-type Playback = 'idle' | 'playing' | 'paused' | 'complete'
+export type Playback = 'idle' | 'playing' | 'paused' | 'stopped' | 'complete'
 
 const provider = new SimulationDataProvider()
 const defaultScene = {
@@ -27,6 +28,7 @@ const defaultScene = {
   opacity: 0.7,
   roomLabels: false,
   deviceLabels: true,
+  ipLabels: false,
   furniture: true,
   links: true,
   coverage: false,
@@ -35,7 +37,7 @@ const defaultScene = {
   ap: '',
 }
 export const initialRequest = { ...scenarios[0].request }
-export const hopDuration = 770
+export const hopDuration = 1080
 
 interface Simulator {
   view: View
@@ -45,6 +47,8 @@ interface Simulator {
   cameraRevision: number
   cameraDevice: string
   selected: string
+  inspector: 'device' | 'route'
+  recorded: boolean
   rf: RfSettings
   offline: string[]
   restricted: boolean
@@ -64,6 +68,7 @@ interface Simulator {
   setScene(scene: Partial<typeof defaultScene>): void
   setCamera(camera: CameraView, device?: string): void
   select(id: string): void
+  setInspector(inspector: 'device' | 'route'): void
   setRf(patch: Partial<RfSettings>): void
   toggleFailure(id: string): void
   toggleRestriction(): void
@@ -84,9 +89,19 @@ const playbackDefaults = {
   hopIndex: 0,
   hopStart: 0,
   elapsed: 0,
+  recorded: false,
 }
 const counts = { delivered: 0, blocked: 0, unreachable: 0, invalid: 0 }
 const selection = 'router'
+
+function recordResult(s: Simulator, result: PacketResult): Partial<Simulator> {
+  if (s.recorded) return {}
+  return {
+    recorded: true,
+    history: [{ result, time: Date.now() }, ...s.history].slice(0, 50),
+    counts: { ...s.counts, [result.status]: s.counts[result.status] + 1 },
+  }
+}
 
 export const useSimulator = create<Simulator>((set, get) => ({
   view: 'overview',
@@ -96,6 +111,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
   cameraRevision: 0,
   cameraDevice: '',
   selected: selection,
+  inspector: 'device',
   rf: { ...defaultRf },
   offline: [],
   restricted: false,
@@ -118,7 +134,8 @@ export const useSimulator = create<Simulator>((set, get) => ({
     })),
   setCamera: (camera, cameraDevice = '') =>
     set((s) => ({ camera, cameraDevice, cameraRevision: s.cameraRevision + 1 })),
-  select: (selected) => set({ selected }),
+  select: (selected) => set({ selected, inspector: 'device' }),
+  setInspector: (inspector) => set({ inspector }),
   setRf: (patch) =>
     set((s) => {
       const rf = { ...s.rf, ...patch }
@@ -159,10 +176,9 @@ export const useSimulator = create<Simulator>((set, get) => ({
         hopStart: performance.now(),
         elapsed: 0,
         playback: result.hops.length ? 'playing' : 'complete',
-        history: [{ result, time: Date.now() }, ...s.history].slice(0, 50),
-        counts: { ...s.counts, [result.status]: s.counts[result.status] + 1 },
-        scene: { ...s.scene, floor: 0, vlan: 0 },
-        cameraDevice: '',
+        inspector: 'route',
+        recorded: false,
+        ...(result.hops.length ? {} : recordResult({ ...s, recorded: false }, result)),
       }
     }),
   pause: () =>
@@ -174,14 +190,21 @@ export const useSimulator = create<Simulator>((set, get) => ({
   play: () => {
     const { result, playback } = get()
     if (!result || playback === 'playing') return
-    if (playback === 'complete' || playback === 'idle') get().replay()
+    if (playback === 'complete' || playback === 'idle' || playback === 'stopped') get().replay()
     else set({ playback: 'playing', hopStart: performance.now() })
   },
   next: (step = false) =>
     set((s) => {
       if (!s.result || !s.result.hops.length || s.playback === 'complete') return s
-      const atEnd = s.hopIndex >= s.result.hops.length - 1
-      if (atEnd) return { playback: 'complete', elapsed: hopDuration }
+      const last = s.result.hops.length - 1
+      if (s.hopIndex >= last || (step && s.hopIndex + 1 === last)) {
+        return {
+          hopIndex: last,
+          playback: 'complete',
+          elapsed: hopDuration,
+          ...recordResult(s, s.result),
+        }
+      }
       return {
         hopIndex: s.hopIndex + 1,
         elapsed: step ? hopDuration : 0,
@@ -196,7 +219,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
         : s,
     ),
   stop: () =>
-    set((s) => (s.result?.hops.length ? { playback: 'idle', hopIndex: 0, elapsed: 0 } : s)),
+    set((s) => (s.result?.hops.length ? { playback: 'stopped', hopIndex: 0, elapsed: 0 } : s)),
   setSpeed: (speed) =>
     set((s) => ({
       speed,
@@ -214,6 +237,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
       rf: { ...defaultRf },
       topology: provider.getTopology(),
       selected: selection,
+      inspector: 'device',
       scene: { ...defaultScene },
       request: { ...initialRequest },
       activeScenario: '',

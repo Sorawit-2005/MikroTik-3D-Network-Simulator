@@ -15,11 +15,13 @@ export function Blocks({
   blocks,
   opacity = 1,
   emission = 0,
+  shape = 'box',
   onSelect,
 }: {
   blocks: Block[]
   opacity?: number
   emission?: number
+  shape?: 'box' | 'round'
   onSelect?: (id: string) => void
 }) {
   const mesh = useRef<InstancedMesh>(null)
@@ -53,7 +55,7 @@ export function Blocks({
       args={[undefined, undefined, blocks.length]}
       onClick={onSelect ? hit : undefined}
     >
-      <boxGeometry />
+      {shape === 'box' ? <boxGeometry /> : <cylinderGeometry args={[0.5, 0.5, 1, 24]} />}
       <meshStandardMaterial
         color="#ffffff"
         roughness={0.65}

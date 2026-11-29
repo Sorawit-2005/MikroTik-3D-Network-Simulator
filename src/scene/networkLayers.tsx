@@ -5,15 +5,13 @@ import {
   BufferGeometry,
   Color,
   Float32BufferAttribute,
-  Object3D,
+  Quaternion,
   Vector3,
   type Group,
-  type InstancedMesh,
 } from 'three'
-import { floors } from '../config/topology'
-import { signalAt } from '../simulation/wireless'
+import { hopColor } from '../simulation/flow'
 import { hopDuration, useSimulator } from '../stores/simulator'
-import type { Device, NetworkLink, Topology, Vec3 } from '../types/network'
+import type { Device, NetworkLink, PacketHop, Topology, Vec3 } from '../types/network'
 import { getElevation, showFloor } from './building'
 import { worldPosition } from './deviceModels'
 
@@ -21,31 +19,34 @@ function cablePoints(a: Device, b: Device, link: NetworkLink, exploded: boolean)
   const p = worldPosition(a, exploded),
     q = worldPosition(b, exploded)
   if (link.kind === 'wireless') {
-    return Array.from({ length: 13 }, (_, index): Vec3 => {
-      const t = index / 12
+    return Array.from({ length: 17 }, (_, index): Vec3 => {
+      const t = index / 16
       return [
         p[0] + (q[0] - p[0]) * t,
-        p[1] + (q[1] - p[1]) * t + Math.sin(t * Math.PI) * 1.75,
+        p[1] + (q[1] - p[1]) * t + Math.sin(t * Math.PI) * 1.35,
         p[2] + (q[2] - p[2]) * t,
       ]
     })
   }
   if (link.kind === 'trunk' && a.floor !== b.floor) {
-    const offset = ((a.floor === 1 ? b.floor : a.floor) - 1) * 0.45
-    const x = -17.2 + offset
+    const offset = ((a.floor === 1 ? b.floor : a.floor) - 1) * 0.42
+    const x = -19.2 + offset
     return [p, [x, p[1], p[2]], [x, p[1], -3.65], [x, q[1], -3.65], [x, q[1], q[2]], q]
   }
-  return [
-    p,
-    [p[0], Math.min(p[1], q[1]) * 0.85, p[2]],
-    [q[0], Math.min(p[1], q[1]) * 0.85, p[2]],
-    [q[0], Math.min(p[1], q[1]) * 0.85, q[2]],
-    q,
-  ]
+  if (link.kind === 'wan') {
+    const gateway = a.type === 'internet' ? q : p
+    const target = a.type === 'internet' ? p : q
+    const route: Vec3[] = [gateway, [-19.45, 1.15, gateway[2]], [-23.1, 1.2, target[2]], target]
+    return a.type === 'internet' ? route.reverse() : route
+  }
+  const tray = getElevation(a.floor, exploded) + 0.22
+  return [p, [p[0], tray, p[2]], [q[0], tray, p[2]], [q[0], tray, q[2]], q]
 }
 
 export function Links({ topology }: { topology: Topology }) {
-  const scene = useSimulator((s) => s.scene)
+  const { exploded, floor, hideUpper, vlan } = useSimulator((s) => s.scene)
+  const result = useSimulator((s) => s.result)
+  const playback = useSimulator((s) => s.playback)
   const geometry = useMemo(() => {
     const vertices: number[] = [],
       colors: number[] = []
@@ -56,24 +57,24 @@ export function Links({ topology }: { topology: Topology }) {
       if (
         !a ||
         !b ||
-        !showFloor(a.floor, scene.floor, scene.hideUpper) ||
-        !showFloor(b.floor, scene.floor, scene.hideUpper)
+        !showFloor(a.floor, floor, hideUpper) ||
+        !showFloor(b.floor, floor, hideUpper)
       )
         continue
-      const linked = !scene.vlan || link.vlans.includes(scene.vlan)
-      if (link.kind === 'wireless' && !scene.vlan) continue
+      const linked = !vlan || link.vlans.includes(vlan)
+      if (link.kind === 'wireless' && !vlan) continue
       const color = new Color(
         a.status === 'offline' || b.status === 'offline' || !link.enabled
           ? '#a04459'
           : !linked
-            ? '#364252'
-            : scene.vlan
-              ? topology.vlans.find(({ id }) => id === scene.vlan)!.color
+            ? '#4a5864'
+            : vlan
+              ? (topology.vlans.find(({ id }) => id === vlan)?.color ?? '#52788c')
               : link.kind === 'access'
-                ? '#4c778b'
-                : '#42bada',
+                ? '#5e7784'
+                : '#6298b1',
       )
-      const points = cablePoints(a, b, link, scene.exploded)
+      const points = cablePoints(a, b, link, exploded)
       for (let i = 1; i < points.length; i++) {
         if (link.kind === 'wireless' && i % 2 === 0) continue
         vertices.push(...points[i - 1], ...points[i])
@@ -84,184 +85,217 @@ export function Links({ topology }: { topology: Topology }) {
     result.setAttribute('position', new Float32BufferAttribute(vertices, 3))
     result.setAttribute('color', new Float32BufferAttribute(colors, 3))
     return result
-  }, [topology, scene.exploded, scene.floor, scene.hideUpper, scene.vlan])
+  }, [topology, exploded, floor, hideUpper, vlan])
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
   return (
     <lineSegments geometry={geometry}>
-      <lineBasicMaterial vertexColors transparent opacity={0.67} />
+      <lineBasicMaterial
+        vertexColors
+        transparent
+        opacity={result && playback !== 'stopped' ? 0.3 : 0.51}
+      />
     </lineSegments>
   )
 }
 
-function pointAlong(
-  points: Vector3[],
-  lengths: number[],
-  total: number,
-  progress: number,
-  out: Vector3,
-) {
-  let remaining = progress * total
-  for (let i = 0; i < lengths.length; i++) {
-    if (remaining <= lengths[i] && lengths[i] > 0)
-      return out.copy(points[i]).lerp(points[i + 1], remaining / lengths[i])
-    remaining -= lengths[i]
+const up = new Vector3(0, 1, 0)
+
+interface MotionPath {
+  points: Vec3[]
+  vectors: Vector3[]
+  lengths: number[]
+  total: number
+}
+
+function motionPath(points: Vec3[]): MotionPath {
+  const vectors = points.map((point) => new Vector3(...point))
+  const lengths = vectors.slice(1).map((point, i) => point.distanceTo(vectors[i]))
+  return { points, vectors, lengths, total: lengths.reduce((sum, next) => sum + next, 0) }
+}
+
+function pointAlong(path: MotionPath, progress: number, out: Vector3) {
+  let remaining = progress * path.total
+  for (const [i, length] of path.lengths.entries()) {
+    if (remaining <= length && length > 0)
+      return out.copy(path.vectors[i]).lerp(path.vectors[i + 1], remaining / length)
+    remaining -= length
   }
-  return out.copy(points.at(-1)!)
+  return out.copy(path.vectors.at(-1)!)
+}
+
+interface TraceStep {
+  hop: PacketHop
+  device: Device
+  from?: Device
+  link?: NetworkLink
+  path: MotionPath
+  color: string
+  arrow?: { point: Vector3; direction: Quaternion }
 }
 
 export function Packets({ topology }: { topology: Topology }) {
   const { result, hopIndex, scene, playback } = useSimulator()
-  const group = useRef<Group>(null)
+  const marker = useRef<Group>(null)
   const scratch = useMemo(() => new Vector3(), [])
   const heading = useMemo(() => new Vector3(), [])
-  const up = useMemo(() => new Vector3(0, 1, 0), [])
-  const devices = useMemo(() => new Map(topology.devices.map((d) => [d.id, d])), [topology])
-  const current = result?.hops[hopIndex]
-  const color =
-    current?.action === 'drop'
-      ? '#ff496a'
-      : (topology.vlans.find(({ id }) => id === current?.vlan)?.color ?? '#59e9fb')
-  const path = useMemo(() => {
-    if (!current) return []
-    const end = devices.get(current.device),
-      start = current.from ? devices.get(current.from) : undefined
-    const link = topology.links.find((item) => item.id === current.link)
-    return end && start && link
-      ? cablePoints(start, end, link, scene.exploded)
-      : end
-        ? [worldPosition(end, scene.exploded)]
-        : []
-  }, [current, devices, topology.links, scene.exploded])
-  const vectors = useMemo(() => path.map((point) => new Vector3(...point)), [path])
-  const lengths = useMemo(
-    () => vectors.slice(1).map((point, i) => point.distanceTo(vectors[i])),
-    [vectors],
-  )
-  const total = lengths.reduce((distance, length) => distance + length, 0)
+  const trace = useMemo(() => {
+    const devices = new Map(topology.devices.map((device) => [device.id, device]))
+    const links = new Map(topology.links.map((link) => [link.id, link]))
+    const passes = new Map<string, number>()
+    return (
+      result?.hops.map((hop): TraceStep | undefined => {
+        const device = devices.get(hop.device)
+        if (!device) return
+        const from = hop.from ? devices.get(hop.from) : undefined
+        const link = hop.link ? links.get(hop.link) : undefined
+        const points =
+          from && link
+            ? cablePoints(from, device, link, scene.exploded)
+            : [worldPosition(device, scene.exploded)]
+        if (link) {
+          const pass = passes.get(link.id) ?? 0
+          passes.set(link.id, pass + 1)
+          if (pass) {
+            for (const point of points.slice(1, -1)) {
+              point[0] += 0.25 * pass
+              point[2] -= 0.24 * pass
+            }
+          }
+        }
+        const path = motionPath(points)
+        const point = pointAlong(path, 0.56, new Vector3())
+        const vector = pointAlong(path, 0.61, new Vector3()).sub(point)
+        const arrow =
+          vector.lengthSq() > 0.001
+            ? { point, direction: new Quaternion().setFromUnitVectors(up, vector.normalize()) }
+            : undefined
+        return { hop, device, from, link, path, color: hopColor(hop, topology), arrow }
+      }) ?? []
+    )
+  }, [result, scene.exploded, topology])
+  const isVisible = (device: Device) => showFloor(device.floor, scene.floor, scene.hideUpper)
+  const current = trace[hopIndex]
+
   useFrame(({ clock }) => {
-    if (!group.current || !vectors.length) return
+    if (!marker.current || !current) return
     const state = useSimulator.getState()
     const elapsed =
       state.elapsed +
       (state.playback === 'playing' ? (performance.now() - state.hopStart) * state.speed : 0)
     const progress = Math.max(0, Math.min(1, elapsed / hopDuration))
-    pointAlong(vectors, lengths, total, progress, scratch)
-    if (total > 0) {
-      pointAlong(
-        vectors,
-        lengths,
-        total,
-        progress > 0.97 ? progress - 0.03 : progress + 0.03,
-        heading,
-      )
+    pointAlong(current.path, progress, scratch)
+    if (current.path.total > 0) {
+      pointAlong(current.path, progress > 0.97 ? progress - 0.03 : progress + 0.03, heading)
       heading
         .sub(scratch)
         .normalize()
         .multiplyScalar(progress > 0.97 ? -1 : 1)
-      if (heading.lengthSq() > 0) group.current.quaternion.setFromUnitVectors(up, heading)
-    } else group.current.quaternion.identity()
-    group.current.position.copy(scratch)
-    group.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 9) * 0.13)
+      if (heading.lengthSq() > 0) marker.current.quaternion.setFromUnitVectors(up, heading)
+    } else marker.current.quaternion.identity()
+    marker.current.position.copy(scratch)
+    marker.current.scale.setScalar(
+      1 + Math.sin(clock.elapsedTime * 8) * (state.playback === 'playing' ? 0.19 : 0.05),
+    )
   })
-  if (!current || !path.length || playback === 'idle') return null
-  const destination = devices.get(current.device)
-  if (!destination || !showFloor(destination.floor, scene.floor, scene.hideUpper)) return null
-  const wireless = topology.links.find((link) => link.id === current.link)?.kind === 'wireless'
+
+  if (!current || playback === 'idle' || playback === 'stopped') return null
   return (
     <>
-      {path.length > 1 && (
-        <Line
-          points={path}
-          color={color}
-          lineWidth={2.45}
-          transparent
-          opacity={0.8}
-          dashed={wireless}
-          dashSize={0.55}
-          gapSize={0.36}
-        />
+      {trace.map((step, index) => {
+        if (!step?.from || !isVisible(step.from) || !isVisible(step.device)) return null
+        const travelled = index <= hopIndex
+        const hot = index === hopIndex
+        return (
+          <group key={index}>
+            <Line
+              points={step.path.points}
+              color={step.color}
+              lineWidth={hot ? 8.7 : 5.2}
+              transparent
+              opacity={hot ? 0.21 : 0.085}
+              depthTest={false}
+              depthWrite={false}
+              renderOrder={4}
+            />
+            <Line
+              points={step.path.points}
+              color={step.color}
+              lineWidth={hot ? 3.6 : travelled ? 2.55 : 1.65}
+              transparent
+              opacity={hot ? 1 : travelled ? 0.87 : 0.45}
+              depthTest={false}
+              depthWrite={false}
+              renderOrder={5}
+              dashed={step.link?.kind === 'wireless' || !travelled}
+              dashSize={0.75}
+              gapSize={0.34}
+            />
+            {step.arrow && travelled && (
+              <mesh position={step.arrow.point} quaternion={step.arrow.direction} renderOrder={6}>
+                <coneGeometry args={[0.22, 0.6, 12]} />
+                <meshBasicMaterial
+                  color={step.color}
+                  transparent
+                  opacity={hot ? 0.94 : 0.77}
+                  depthTest={false}
+                  depthWrite={false}
+                  toneMapped={false}
+                />
+              </mesh>
+            )}
+          </group>
+        )
+      })}
+      {isVisible(current.device) && (!current.from || isVisible(current.from)) && (
+        <group ref={marker} position={current.path.points[0]}>
+          <mesh renderOrder={9}>
+            <sphereGeometry args={[0.3, 18, 12]} />
+            <meshBasicMaterial
+              color={current.hop.action === 'drop' ? '#ff7790' : '#ecffff'}
+              depthTest={false}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh renderOrder={8}>
+            <sphereGeometry args={[0.64, 18, 12]} />
+            <meshBasicMaterial
+              color={current.color}
+              transparent
+              opacity={0.53}
+              depthTest={false}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </mesh>
+          {current.path.points.length > 1 && (
+            <mesh position-y={0.57} renderOrder={8}>
+              <coneGeometry args={[0.25, 0.54, 12]} />
+              <meshBasicMaterial
+                color={current.color}
+                depthTest={false}
+                depthWrite={false}
+                toneMapped={false}
+              />
+            </mesh>
+          )}
+          {(current.hop.action === 'drop' ||
+            current.hop.action === 'deliver' ||
+            current.link?.kind === 'wireless') && (
+            <mesh rotation-x={Math.PI / 2} renderOrder={7}>
+              <torusGeometry args={[1.07, 0.055, 8, 40]} />
+              <meshBasicMaterial
+                color={current.color}
+                transparent
+                opacity={0.88}
+                depthTest={false}
+                depthWrite={false}
+                toneMapped={false}
+              />
+            </mesh>
+          )}
+        </group>
       )}
-      <group ref={group} position={path[0]}>
-        <mesh>
-          <sphereGeometry args={[0.31, 18, 12]} />
-          <meshBasicMaterial color={color} depthTest={false} />
-        </mesh>
-        <mesh>
-          <sphereGeometry args={[0.48, 18, 12]} />
-          <meshBasicMaterial color={color} transparent opacity={0.24} depthWrite={false} />
-        </mesh>
-        {path.length > 1 && (
-          <mesh position-y={0.4}>
-            <coneGeometry args={[0.26, 0.52, 12]} />
-            <meshBasicMaterial color={color} depthTest={false} />
-          </mesh>
-        )}
-        {current.action === 'drop' && (
-          <mesh rotation-x={Math.PI / 2}>
-            <torusGeometry args={[0.98, 0.045, 8, 36]} />
-            <meshBasicMaterial color="#ff496a" />
-          </mesh>
-        )}
-        {wireless && (
-          <mesh rotation-x={Math.PI / 2}>
-            <torusGeometry args={[0.75, 0.035, 8, 32]} />
-            <meshBasicMaterial color={color} transparent opacity={0.5} />
-          </mesh>
-        )}
-      </group>
     </>
-  )
-}
-
-const heatColors = ['#3050d6', '#2697e0', '#2de0b6', '#8df37d', '#f4dd6b']
-
-export function Coverage({ topology }: { topology: Topology }) {
-  const scene = useSimulator((s) => s.scene)
-  const rf = useSimulator((s) => s.rf)
-  const samples = useMemo(() => {
-    const aps = topology.devices.filter(
-      (d) =>
-        d.type === 'access-point' && d.status !== 'offline' && (!scene.ap || scene.ap === d.id),
-    )
-    return floors.flatMap(({ id }) => {
-      if (!showFloor(id, scene.floor, scene.hideUpper)) return []
-      const cells = []
-      for (let x = -17; x <= 17; x += 1.4) {
-        for (let z = -11; z <= 11; z += 1.4) {
-          const rssi = Math.max(-110, ...aps.map((ap) => signalAt(ap, [x, 0.15, z], id, rf)))
-          if (rssi < -94) continue
-          const index = rssi >= -55 ? 4 : rssi >= -67 ? 3 : rssi >= -75 ? 2 : rssi >= -85 ? 1 : 0
-          cells.push({
-            x,
-            y: getElevation(id, scene.exploded) + 0.115,
-            z,
-            color: heatColors[index],
-          })
-        }
-      }
-      return cells
-    })
-  }, [topology, scene.floor, scene.hideUpper, scene.exploded, scene.ap, rf])
-  const mesh = useRef<InstancedMesh>(null)
-  useLayoutEffect(() => {
-    if (!mesh.current) return
-    const dummy = new Object3D()
-    for (const [i, p] of samples.entries()) {
-      dummy.position.set(p.x, p.y, p.z)
-      dummy.rotation.x = -Math.PI / 2
-      dummy.updateMatrix()
-      mesh.current.setMatrixAt(i, dummy.matrix)
-      mesh.current.setColorAt(i, new Color(p.color))
-    }
-    mesh.current.instanceMatrix.needsUpdate = true
-    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true
-    mesh.current.computeBoundingSphere()
-  }, [samples])
-  if (!samples.length) return null
-  return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, samples.length]}>
-      <planeGeometry args={[1.4, 1.4]} />
-      <meshBasicMaterial transparent opacity={0.5} depthWrite={false} />
-    </instancedMesh>
   )
 }

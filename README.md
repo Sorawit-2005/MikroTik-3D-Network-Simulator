@@ -4,7 +4,7 @@ An offline WebGL exhibit for a four-story university campus. Visitors can explor
 
 ![Interactive campus dashboard in Chrome](docs/assets/dashboard.png)
 
-See the [Auto Exhibition screenshot](docs/assets/exhibition.png) for the large-display layout.
+See the [Auto Exhibition screenshot](docs/assets/exhibition.png) for the large-display layout and the [Wi-Fi floor view](docs/assets/wifi.png) for the estimated coverage contours.
 
 ## Run locally
 
@@ -28,11 +28,13 @@ Open [the exhibit dashboard](http://127.0.0.1:4173/) and leave the terminal runn
 
 ## Features and six required scenarios
 
-- Four procedural floors with cutaway walls, exploded view, orbit and floor focus.
+- Four procedural floors with distinct room layouts, a campus entrance plaza, cutaway walls, exploded view, orbit and floor focus.
 - 104 campus devices, a separate Internet node, seven VLANs, eight APs and an inspector with PVID, trunk tags and neighbors.
 - Deterministic forwarding, simplified ARP, first-match firewall decisions and simulated source NAT. Playback shows the computed hops, including the drop point.
-- Estimated Wi-Fi heatmaps with 2.4/5 GHz selection, transmit power and wall/floor attenuation.
-- Auto Exhibition, Interactive and Presentation, with Thai–English scenario explanations. Packet outcome charts, a device outage toggle and a VLAN 20 trunk fault are also available.
+- Estimated Wi-Fi heatmaps sampled every 0.25 m, with −67, −75 and −85 dBm contours, automatic floor focus when selecting an AP, and 2.4/5 GHz and attenuation controls.
+- One-click Thai demos for local and Internet communication, with persistent VLAN-colored routes, step descriptions, directional markers and synchronized outcomes. Auto Exhibition and fullscreen Presentation offer on-scene playback controls.
+- **ป้าย IP** displays addresses in the 3D scene and **รายการ IP** opens a searchable directory of all 104 campus devices and the simulated Internet endpoint. Active steps and selected equipment show addresses automatically.
+- Packet outcome charts, a device outage toggle and a VLAN 20 trunk fault remain available.
 
 | Scenario           | Expected result                                                                   |
 | ------------------ | --------------------------------------------------------------------------------- |

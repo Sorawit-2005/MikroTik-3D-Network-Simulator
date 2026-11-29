@@ -1,4 +1,9 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function completeRoute(page: Page) {
+  const step = page.getByRole('button', { name: 'Step one hop' })
+  for (let i = 0; i < 12 && (await step.isEnabled()); i++) await step.click()
+}
 
 test('production campus renders with WebGL and all six demos work without remote requests', async ({
   page,
@@ -28,6 +33,19 @@ test('production campus renders with WebGL and all six demos work without remote
   await page.locator('.scene-floor-tag').last().waitFor({ state: 'visible' })
   await expect(page.locator('.scene-floor-tag').first()).toBeVisible()
   await page.screenshot({ path: info.outputPath('campus-dashboard.png') })
+  await page.getByRole('button', { name: 'Show all device IPs' }).click()
+  await expect(page.locator('[data-device-ip]')).toHaveCount(105)
+  await expect(page.locator('[data-device-ip="internet"]')).toContainText('203.0.113.10')
+  await page.getByRole('button', { name: 'Show all device IPs' }).click()
+  await page
+    .getByRole('region', { name: 'Campus visualization' })
+    .getByRole('button', { name: 'IP directory' })
+    .click()
+  await page.getByRole('searchbox').fill('192.168.50.10')
+  await expect(page.locator('.address-list li')).toHaveCount(1)
+  await page.locator('.address-list button').click()
+  await expect(page.getByLabel('Selected device')).toHaveValue('server-1')
+  await page.getByRole('button', { name: 'Reset simulation' }).click()
   const fps = await page.evaluate(
     () =>
       new Promise<number>((resolve) => {
@@ -55,7 +73,14 @@ test('production campus renders with WebGL and all six demos work without remote
   await page.getByRole('button', { name: 'Reset camera' }).click()
   await page.getByRole('button', { name: 'All floors' }).click()
   await page.getByRole('button', { name: 'Wi-Fi coverage' }).click()
-  await expect(page.getByText('Estimated RF Coverage — Simulation', { exact: true })).toBeVisible()
+  await expect(page.locator('.rf-legend')).toContainText('แผนที่ความแรง Wi-Fi')
+  await page.getByLabel('Access point').selectOption('ap-7')
+  await expect(page.getByRole('button', { name: 'F4', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.rf-reading strong')).toContainText('Access Point 7')
+  await expect(page.locator('.rf-contours')).toContainText('−75')
   await page.getByRole('button', { name: 'Wi-Fi coverage' }).click()
   await page.getByRole('navigation').getByRole('button', { name: 'Topology', exact: true }).click()
   await page.locator('[data-node="ap-4"]').click()
@@ -72,6 +97,8 @@ test('production campus renders with WebGL and all six demos work without remote
     ['Cross-floor trunk', 'Delivered'],
   ]) {
     await page.getByRole('button', { name, exact: true }).click()
+    await expect(page.locator('.result-banner strong')).toHaveText('กำลังส่งข้อมูล…')
+    await completeRoute(page)
     await expect(page.locator('.result-banner strong')).toHaveText(outcome)
     await expect(page.locator('.scenario-copy [lang="th"]')).toBeVisible()
   }
@@ -82,11 +109,16 @@ test('production campus renders with WebGL and all six demos work without remote
   await page.getByRole('button', { name: 'Step one hop' }).click()
   await expect(page.locator('.current-hop')).toContainText('Hop 2')
   await page.getByRole('button', { name: 'Stop packet' }).click()
-  await expect(page.locator('.hop-bubble')).toHaveCount(0)
+  await expect(page.locator('.scene-step')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Auto exhibition' }).click()
-  await page.getByRole('combobox', { name: 'Speed' }).selectOption('2')
+  await page.getByRole('combobox', { name: 'Flow speed', exact: true }).selectOption('2')
   await expect(page.locator('.scenario-copy strong')).toHaveText('Same VLAN', { timeout: 15_000 })
+  await page.getByRole('button', { name: 'Stop demo' }).click()
+  await expect(page.locator('.scene-stopped')).toBeVisible()
+  await page.waitForTimeout(1200)
+  await expect(page.locator('.scenario-copy strong')).toHaveText('Same VLAN')
+  await expect(page.locator('.scene-step')).toHaveCount(0)
   await page.getByRole('button', { name: 'Take control' }).click()
   await expect(page.getByRole('button', { name: 'Interactive' })).toHaveAttribute(
     'aria-pressed',
@@ -113,11 +145,16 @@ test('narrow mobile viewport keeps core controls usable and page within the view
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Campus network', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Campus network/ })).toBeVisible()
+  const quickStart = page.getByRole('button', { name: 'ลองออกอินเทอร์เน็ต' })
+  await expect(quickStart).toBeInViewport()
+  await quickStart.click()
+  await expect(page.locator('.scene-step')).toContainText('192.168.20.10')
   await page.getByRole('button', { name: 'Menu' }).click()
   await page.getByRole('navigation').getByRole('button', { name: 'VLANs' }).click()
   await expect(page.getByRole('heading', { name: 'VLAN segments' })).toBeVisible()
   await page.getByRole('button', { name: 'Send packet' }).click()
+  await completeRoute(page)
   await expect(page.locator('.result-banner strong')).toHaveText('Delivered')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 })
@@ -138,5 +175,6 @@ test('falls back to topology and packet simulation if WebGL is unavailable', asy
   await page.getByRole('navigation').getByRole('button', { name: 'Topology', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Network topology' })).toBeVisible()
   await page.getByRole('button', { name: 'Same VLAN', exact: true }).click()
+  await completeRoute(page)
   await expect(page.locator('.result-banner strong')).toHaveText('Delivered')
 })

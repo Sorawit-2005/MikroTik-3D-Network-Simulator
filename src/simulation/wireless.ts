@@ -1,4 +1,5 @@
 import campus from '../config/campus.json'
+import { partitions } from '../config/floorplan'
 import type { Device, Vec3, WirelessNetwork } from '../types/network'
 
 export interface RfSettings {
@@ -26,10 +27,16 @@ export function estimateRssi(distance: number, rf: RfSettings, walls = 0, floors
 }
 
 export function wallCount(a: Vec3, b: Vec3) {
-  return (
-    [-6, 6].filter((x) => (a[0] - x) * (b[0] - x) < 0).length +
-    [-2, 2].filter((z) => (a[2] - z) * (b[2] - z) < 0).length
-  )
+  let count = 0
+  for (const wall of partitions) {
+    const normal = wall.axis === 'x' ? 0 : 2
+    const along = normal === 0 ? 2 : 0
+    if ((a[normal] - wall.at) * (b[normal] - wall.at) >= 0) continue
+    const t = (wall.at - a[normal]) / (b[normal] - a[normal])
+    const intersection = a[along] + (b[along] - a[along]) * t
+    if (intersection > wall.from && intersection < wall.to) count++
+  }
+  return count
 }
 
 export function signalAt(ap: Device, point: Vec3, floor: number, rf: RfSettings) {

@@ -1,0 +1,62 @@
+import type { Device, NetworkLink, PacketHop, PacketResult, Topology } from '../types/network'
+
+export const vlanNames: Record<number, string> = {
+  10: 'ผู้มาเยือน',
+  20: 'นักศึกษา',
+  30: 'บุคลากร',
+  40: 'ฝ่ายบริหาร',
+  50: 'เซิร์ฟเวอร์',
+  60: 'อุปกรณ์ IoT',
+  99: 'จัดการเครือข่าย',
+}
+
+export const flowIntros: Record<string, string> = {
+  internet: 'คอมพิวเตอร์ส่งข้อมูลผ่านสวิตช์ในตึก แล้ว MikroTik พาออกสู่อินเทอร์เน็ต',
+  'same-vlan': 'เครื่องสองเครื่องในเครือข่ายนักศึกษาส่งข้อมูลถึงกันผ่านสวิตช์ชั้นเดียวกัน',
+  routing: 'MikroTik ส่งข้อมูลจากเครือข่ายบุคลากรไปยังเครือข่ายเซิร์ฟเวอร์',
+  wireless: 'มือถือส่งข้อมูลทาง Wi-Fi ไปยังจุดกระจายสัญญาณ ก่อนส่งต่อผ่านสาย',
+  blocked: 'ผู้มาเยือนพยายามเข้าถึงฝ่ายบริหาร แล้ว MikroTik หยุดข้อมูลตามกฎ',
+  'cross-floor': 'สวิตช์ส่งข้อมูลนักศึกษาข้ามชั้นผ่านสายรวมที่ยังคงหมายเลข VLAN เดิม',
+}
+
+const roles: Record<Device['type'], string> = {
+  router: 'เราเตอร์ MikroTik',
+  'core-switch': 'สวิตช์กลาง',
+  'access-switch': 'สวิตช์ประจำชั้น',
+  'access-point': 'จุดกระจาย Wi-Fi',
+  desktop: 'คอมพิวเตอร์',
+  laptop: 'โน้ตบุ๊ก',
+  smartphone: 'มือถือ',
+  server: 'เซิร์ฟเวอร์',
+  printer: 'เครื่องพิมพ์',
+  internet: 'อินเทอร์เน็ต',
+}
+
+export function deviceRole(device?: Device) {
+  return device ? roles[device.type] : 'อุปกรณ์'
+}
+
+export function hopColor(hop: PacketHop, topology: Topology) {
+  return hop.action === 'drop'
+    ? '#ff5b79'
+    : (topology.vlans.find(({ id }) => id === hop.vlan)?.color ?? '#a5eefc')
+}
+
+export function describeStep(hop: PacketHop, link?: NetworkLink) {
+  if (hop.action === 'drop')
+    return hop.detail.startsWith('Blocked by ') ? 'ไฟร์วอลล์บล็อกข้อมูลที่ MikroTik' : 'หยุดข้อมูลที่จุดนี้'
+  if (hop.action === 'deliver') return 'ข้อมูลถึงปลายทาง'
+  if (hop.action === 'route')
+    return hop.vlan ? 'MikroTik ส่งต่อไปอีกเครือข่าย' : 'MikroTik เตรียมส่งข้อมูลออกอินเทอร์เน็ต'
+  if (!hop.from) return 'เครื่องต้นทางเตรียมส่งข้อมูล'
+  if (link?.kind === 'wireless') return 'ส่งข้อมูลผ่าน Wi-Fi'
+  if (link?.kind === 'trunk') return 'ส่งต่อผ่านสายรวมที่ระบุ VLAN'
+  return 'ส่งข้อมูลผ่านสาย LAN'
+}
+
+export const outcomeThai: Record<PacketResult['status'], string> = {
+  delivered: 'ส่งถึงปลายทาง',
+  blocked: 'ข้อมูลถูกบล็อก',
+  unreachable: 'เส้นทางไปไม่ถึงปลายทาง',
+  invalid: 'ตรวจสอบต้นทางและปลายทาง',
+}

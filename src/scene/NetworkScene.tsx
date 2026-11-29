@@ -15,7 +15,9 @@ import { floors } from '../config/topology'
 import { useSimulator } from '../stores/simulator'
 import { Floor, getElevation, showFloor } from './building'
 import { Devices, visibleDevices, worldPosition } from './deviceModels'
-import { Coverage, Links, Packets } from './networkLayers'
+import { Links, Packets } from './networkLayers'
+import { Coverage } from './Coverage'
+import { GroundPlaza } from './GroundPlaza'
 
 function Camera() {
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null)
@@ -24,26 +26,31 @@ function Camera() {
   const cam = useThree((state) => state.camera)
   const aspect = useThree((state) => state.size.width / state.size.height)
   const mode = useSimulator((s) => s.mode)
+  const playback = useSimulator((s) => s.playback)
   const revision = useSimulator((s) => s.cameraRevision)
   const view = useSimulator((s) => s.camera)
   const focused = useSimulator((s) => s.topology.devices.find(({ id }) => id === s.cameraDevice))
-  const { floor, exploded } = useSimulator((s) => s.scene)
+  const { floor, exploded, coverage } = useSimulator((s) => s.scene)
   useLayoutEffect(() => {
     if (!controls.current) return
     const center = focused
       ? new Vector3(...worldPosition(focused, exploded))
-      : new Vector3(-1.7, floor ? getElevation(floor, exploded) + 0.9 : exploded ? 8.5 : 5.8, 0)
+      : new Vector3(
+          view === 'top' ? 0 : -1.7,
+          floor ? getElevation(floor, exploded) + 0.2 : exploded ? 7.4 : 5.2,
+          0,
+        )
     const widthFactor = Math.max(1, 1.28 / aspect)
     const offset =
       view === 'top'
-        ? new Vector3(0.01, floor ? 49 : 62, 0.015)
+        ? new Vector3(0, floor ? 55 : 73, 0.95)
         : view === 'front'
           ? new Vector3(0.01, floor ? 5 : 8, floor ? 49 : 61)
           : focused
             ? new Vector3(15, 15, 17)
             : floor
               ? new Vector3(32, 31, 31)
-              : new Vector3(44, 37, 50)
+              : new Vector3(50, 42, 56)
     const destination = center.clone().add(offset.multiplyScalar(widthFactor))
     if (first.current) {
       first.current = false
@@ -89,8 +96,14 @@ function Camera() {
       minDistance={15}
       maxDistance={210}
       maxPolarAngle={Math.PI * 0.515}
-      autoRotate={mode === 'auto'}
-      autoRotateSpeed={0.55}
+      autoRotate={
+        mode === 'auto' &&
+        view === 'iso' &&
+        !coverage &&
+        playback !== 'paused' &&
+        playback !== 'stopped'
+      }
+      autoRotateSpeed={0.65}
       onStart={() => {
         path.current = null
         if (useSimulator.getState().mode === 'auto') useSimulator.getState().setMode('interactive')
@@ -112,14 +125,14 @@ function World() {
   )
   return (
     <>
-      <color attach="background" args={['#0c1727']} />
-      <fog attach="fog" args={['#0d192a', 73, 150]} />
-      <ambientLight intensity={1.45} color="#d6ecff" />
-      <hemisphereLight args={['#9cd8f8', '#22354d', 1.05]} />
-      <directionalLight position={[10, 40, 20]} intensity={2.1} color="#e0f0ff" />
-      <directionalLight position={[-20, 8, -15]} intensity={0.75} color="#58bdf6" />
+      <color attach="background" args={['#111f2c']} />
+      <fog attach="fog" args={['#111f2c', 92, 165]} />
+      <ambientLight intensity={0.85} color="#e4f0ff" />
+      <hemisphereLight args={['#dbeeff', '#5e666a', 1.65]} />
+      <directionalLight position={[13, 32, 21]} intensity={2.3} color="#fff1dc" />
+      <directionalLight position={[-21, 10, -25]} intensity={0.85} color="#8fcbf0" />
       <Grid
-        position={[0, -1.02, 0]}
+        position={[0, -1.27, 0]}
         args={[115, 115]}
         infiniteGrid
         cellSize={2}
@@ -131,6 +144,7 @@ function World() {
         fadeDistance={100}
         fadeStrength={1.4}
       />
+      {scene.floor === 0 && <GroundPlaza />}
       {floors
         .filter(({ id }) => showFloor(id, scene.floor, scene.hideUpper))
         .map(({ id }) => (

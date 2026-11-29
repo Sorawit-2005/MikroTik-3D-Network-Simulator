@@ -7,6 +7,8 @@ import {
   CircleDot,
   Cpu,
   FlaskConical,
+  Globe2,
+  Hash,
   Grid2X2,
   Layers3,
   Maximize,
@@ -16,6 +18,7 @@ import {
   Radio,
   RotateCcw,
   ScanLine,
+  Send,
   Settings2,
   Shield,
   TimerReset,
@@ -42,6 +45,7 @@ const navigation: {
   { id: 'topology', title: 'Topology', icon: Network, section: 'workspace' },
   { id: 'vlan', title: 'VLANs', icon: Layers3, section: 'workspace' },
   { id: 'wlan', title: 'Wireless', icon: Wifi, section: 'workspace' },
+  { id: 'addresses', title: 'IP directory', icon: Hash, section: 'workspace' },
   { id: 'firewall', title: 'Firewall', icon: Shield, section: 'simulation' },
   { id: 'traffic', title: 'Traffic', icon: Activity, section: 'simulation' },
   { id: 'lab', title: 'Packet lab', icon: FlaskConical, section: 'simulation' },
@@ -133,7 +137,7 @@ function usePlayback() {
     const id = (scenarios.findIndex((item) => item.id === scenario) + 1) % scenarios.length
     const timer = window.setTimeout(
       () => useSimulator.getState().run(scenarios[id].id),
-      playback === 'idle' ? 450 : 2400,
+      playback === 'idle' ? 450 : 3400,
     )
     return () => window.clearTimeout(timer)
   }, [mode, playback, scenario])
@@ -146,6 +150,7 @@ export function App() {
     mode = useSimulator((s) => s.mode)
   const setMode = useSimulator((s) => s.setMode),
     reset = useSimulator((s) => s.reset)
+  const playback = useSimulator((s) => s.playback)
   const [full, setFull] = useState(false)
   const [fullscreenError, setFullscreenError] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
@@ -167,24 +172,41 @@ export function App() {
   function activateMode(id: DisplayMode) {
     if (id === mode) return
     setMode(id)
-    app.current?.scrollTo({ top: 0 })
+    app.current?.scrollTo?.({ top: 0 })
     window.scrollTo({ top: 0 })
     if (id === 'auto') {
-      useSimulator.getState().setScene({ floor: 0 })
+      useSimulator.getState().setScene({ floor: 0, coverage: false, vlan: 0 })
       useSimulator.getState().setCamera('iso')
       useSimulator.getState().run(scenarios[0].id)
     }
     if (id === 'presentation') void toggleFullscreen(true)
     else if (mode === 'presentation' && full) void toggleFullscreen(false)
   }
+  function startWalkthrough(id: string) {
+    const current = useSimulator.getState()
+    if (current.mode !== 'interactive') activateMode('interactive')
+    current.setView('building')
+    current.run(id)
+  }
   function navigate(id: View) {
     setView(id)
     setMobileNav(false)
-    if (id === 'lab' || id === 'traffic') {
+    if (
+      id === 'lab' ||
+      id === 'traffic' ||
+      (window.innerWidth <= 740 &&
+        ['addresses', 'vlan', 'wlan', 'firewall', 'settings'].includes(id))
+    ) {
       window.setTimeout(
         () =>
           document
-            .getElementById(id === 'lab' ? 'simulation-lab' : 'traffic-view')
+            .getElementById(
+              id === 'lab'
+                ? 'simulation-lab'
+                : id === 'traffic'
+                  ? 'traffic-view'
+                  : 'campus-information',
+            )
             ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
         50,
       )
@@ -275,11 +297,10 @@ export function App() {
         <main className="dashboard">
           <div className="dashboard-heading">
             <div>
-              <div className="eyebrow">
-                <span /> CAMPUS NETWORK LAB
-              </div>
-              <h1>Campus network</h1>
-              <p>Explore how data moves through a four-story campus.</p>
+              <h1>
+                Campus network <span>ห้องทดลองเครือข่าย</span>
+              </h1>
+              <p>ลองส่งข้อมูลจากคอมพิวเตอร์ แล้วดูว่า MikroTik พาข้อมูลไปถึงไหน</p>
             </div>
             <div className="segmented mode-controls" aria-label="Exhibition mode">
               {modes.map(({ id, label, thai, icon: Icon }) => (
@@ -301,22 +322,44 @@ export function App() {
               Browser fullscreen is unavailable. The presentation layout is active.
             </div>
           )}
+          {mode === 'interactive' && (
+            <section className="visitor-start" aria-label="Start an Open House demo">
+              <button className="primary" onClick={() => startWalkthrough('internet')}>
+                <Globe2 size={17} /> ลองออกอินเทอร์เน็ต
+              </button>
+              <button className="secondary" onClick={() => startWalkthrough('same-vlan')}>
+                <Send size={16} /> ลองส่งในตึก
+              </button>
+              <button className="secondary" onClick={() => activateMode('auto')}>
+                <TimerReset size={17} /> ดูเดโมอัตโนมัติ
+              </button>
+              <button className="text-action" onClick={() => navigate('lab')}>
+                เลือกเครื่องเอง
+              </button>
+            </section>
+          )}
           {mode === 'auto' && (
             <div className="exhibition-notice">
               <Activity size={15} />
               <strong>Auto exhibition</strong>
-              <span lang="th">ระบบกำลังสาธิตอัตโนมัติ</span>
+              <span lang="th">
+                {playback === 'stopped'
+                  ? 'หยุดการสาธิตแล้ว'
+                  : playback === 'paused'
+                    ? 'พักการสาธิตชั่วคราว'
+                    : 'ระบบกำลังสาธิตอัตโนมัติ'}
+              </span>
               <button className="secondary" onClick={() => activateMode('interactive')}>
                 Take control
               </button>
             </div>
           )}
-          <Metrics />
           <div className="work-grid">
             <CampusView />
             <Inspector />
           </div>
           <SimulationLab />
+          <Metrics />
           <div id="traffic-view">
             {view === 'traffic' && (
               <Suspense fallback={null}>

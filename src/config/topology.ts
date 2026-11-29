@@ -12,13 +12,7 @@ import type {
 export const floors = campus.floors
 export const campusVlanIds = campus.vlans.map(({ id }) => id)
 export const building = campus.building
-export const roomBounds: [number, number, number, number][] = [
-  [-17, -6, -11, -2],
-  [-6, 6, -11, -2],
-  [6, 17, -11, -2],
-  [-17, -2, 2, 11],
-  [-2, 17, 2, 11],
-]
+export { roomBounds } from './floorplan'
 
 export function createTopology(
   rf: RfSettings = defaultRf,

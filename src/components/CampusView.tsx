@@ -1,11 +1,9 @@
 import { lazy, Suspense } from 'react'
 import {
   Box,
-  FastForward,
-  Pause,
-  Play,
   Focus,
   Grid2X2,
+  Hash,
   Layers3,
   Move,
   Network,
@@ -17,16 +15,14 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { floors } from '../config/topology'
-import { scenarios } from '../simulation/scenarios'
 import { useSimulator } from '../stores/simulator'
+import { AddressToggle, FlowControls, SceneStep } from './OpenHouseFlow'
 import { IconButton, deviceIcons } from './ui'
 
 const NetworkScene = lazy(() => import('../scene/NetworkScene'))
 
 function TopologyMap() {
-  const topology = useSimulator((s) => s.topology)
-  const select = useSimulator((s) => s.select)
-  const active = useSimulator((s) => s.selected)
+  const { topology, select, selected } = useSimulator()
   const node = (id: string, short?: string) => {
     const device = topology.devices.find((d) => d.id === id)
     if (!device) return null
@@ -34,12 +30,15 @@ function TopologyMap() {
     return (
       <button
         data-node={id}
-        className={'topology-node' + (active === id ? ' chosen' : '')}
+        className={'topology-node' + (selected === id ? ' chosen' : '')}
         onClick={() => select(id)}
       >
         <Icon size={17} />
-        <span>{short ?? device.name}</span>
-        <i className={device.status === 'offline' ? 'status-dot offline' : 'status-dot'} />
+        <span>
+          {short ?? device.name}
+          <small>{device.ip}</small>
+        </span>
+        <i className={'status-dot ' + device.status} />
       </button>
     )
   }
@@ -68,126 +67,140 @@ function TopologyMap() {
   )
 }
 
-function ExhibitionControls() {
-  const state = useSimulator()
-  const scenario = scenarios.find((entry) => entry.id === state.activeScenario)
-  if (state.mode === 'interactive') return null
-  const changeScenario = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    if (event.target.value) state.run(event.target.value)
-  }
+function RfLegend() {
+  const rf = useSimulator((s) => s.rf)
   return (
-    <div className="exhibit-dock">
-      {scenario && (
-        <div className="exhibit-caption">
-          <div>
-            <strong>{scenario.title}</strong>
-            <span lang="th">{scenario.thai}</span>
-          </div>
-          <p>{scenario.description}</p>
-        </div>
-      )}
-      {state.mode === 'presentation' && (
-        <div className="exhibit-transport" aria-label="Presentation controls">
-          <select
-            value={state.activeScenario}
-            aria-label="Presentation scenario"
-            onChange={changeScenario}
-          >
-            <option value="" disabled>
-              Choose a demo scenario
-            </option>
-            {scenarios.map(({ id, title }) => (
-              <option key={id} value={id}>
-                {title}
-              </option>
-            ))}
-          </select>
-          <IconButton
-            icon={state.playback === 'playing' ? Pause : Play}
-            label={state.playback === 'playing' ? 'Pause presentation' : 'Play presentation'}
-            disabled={!state.result?.hops.length}
-            onClick={state.playback === 'playing' ? state.pause : state.play}
-          />
-          <IconButton
-            icon={FastForward}
-            label="Step presentation"
-            onClick={() => state.next(true)}
-            disabled={!state.result?.hops.length || state.playback === 'complete'}
-          />
-          <IconButton
-            icon={RotateCcw}
-            label="Replay presentation"
-            disabled={!state.result?.hops.length}
-            onClick={state.replay}
-          />
-          <select
-            aria-label="Presentation speed"
-            value={state.speed}
-            onChange={(event) => state.setSpeed(Number(event.target.value))}
-          >
-            {[0.5, 1, 1.5, 2].map((speed) => (
-              <option key={speed} value={speed}>
-                {speed}×
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+    <div className="rf-legend">
+      <Signal size={14} />
+      <span>แผนที่ความแรง Wi-Fi · {rf.band} GHz</span>
+      <div className="rf-scale" />
+      <small>อ่อน −94 dBm</small>
+      <small>แรง −50 dBm</small>
+      <div className="rf-contours">
+        <span>
+          <i />
+          −67
+        </span>
+        <span>
+          <i />
+          −75
+        </span>
+        <span>
+          <i />
+          −85 dBm
+        </span>
+      </div>
     </div>
   )
 }
 
 export function CampusView() {
-  const view = useSimulator((s) => s.view)
-  const scene = useSimulator((s) => s.scene)
-  const mode = useSimulator((s) => s.mode)
-  const camera = useSimulator((s) => s.camera)
-  const topology = useSimulator((s) => s.topology)
-  const setView = useSimulator((s) => s.setView)
-  const setScene = useSimulator((s) => s.setScene)
-  const setCamera = useSimulator((s) => s.setCamera)
-  const result = useSimulator((s) => s.result)
-  const current = useSimulator((s) => s.hopIndex)
-  const playback = useSimulator((s) => s.playback)
-  const active = result?.hops[current]
+  const { view, scene, mode, camera, topology, setView, setScene, setCamera, result, playback } =
+    useSimulator()
   const isTopology = view === 'topology' && mode === 'interactive'
   const vlan = topology.vlans.find(({ id }) => id === scene.vlan)
+  function toggleCoverage() {
+    const coverage = !scene.coverage
+    if (coverage && mode === 'interactive') {
+      setScene({ coverage, floor: scene.floor || 2 })
+      setView('wlan')
+      setCamera('top')
+    } else setScene({ coverage })
+  }
   return (
     <section className="panel campus-panel" aria-label="Campus visualization">
       <div className="panel-head campus-head">
         <div className="panel-heading">
           <span className="panel-icon">
-            {isTopology ? <Network size={17} /> : <Box size={17} />}
+            {isTopology ? <Network size={18} /> : <Box size={18} />}
           </span>
           <div>
             <h2>{isTopology ? 'Network topology' : '3D campus view'}</h2>
-            <p>
-              {isTopology
-                ? 'Campus backbone and wireless access'
-                : 'University Building · 4 floors'}
-            </p>
+            <p>{isTopology ? 'แผนผังการเชื่อมต่อเครือข่าย' : 'อาคารมหาวิทยาลัย · 4 ชั้น'}</p>
           </div>
         </div>
-        <div className="segmented scene-tabs" aria-label="Visualization">
+        <div className="campus-head-actions">
           <button
-            className={!isTopology ? 'chosen' : ''}
-            aria-pressed={!isTopology}
-            onClick={() => setView('building')}
-          >
-            <Box size={15} /> 3D View
-          </button>
-          <button
-            className={isTopology ? 'chosen' : ''}
-            aria-pressed={isTopology}
+            className="secondary address-shortcut"
+            aria-label="IP directory"
+            title="ค้นหา IP ทุกอุปกรณ์"
             onClick={() => {
               useSimulator.getState().setMode('interactive')
-              setView('topology')
+              setView('addresses')
+              if (window.innerWidth <= 740) {
+                document
+                  .getElementById('campus-information')
+                  ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+              }
             }}
           >
-            <Network size={15} /> Topology
+            <Hash size={15} /> <span>รายการ IP</span>
           </button>
+          <div className="segmented scene-tabs" aria-label="Visualization">
+            <button
+              className={!isTopology ? 'chosen' : ''}
+              aria-pressed={!isTopology}
+              onClick={() => setView('building')}
+            >
+              <Box size={15} /> 3D View
+            </button>
+            <button
+              className={isTopology ? 'chosen' : ''}
+              aria-pressed={isTopology}
+              onClick={() => {
+                useSimulator.getState().setMode('interactive')
+                setView('topology')
+              }}
+            >
+              <Network size={15} /> Topology
+            </button>
+          </div>
         </div>
       </div>
+      {!isTopology && (
+        <div className="scene-footer scene-toolbar">
+          <div className="floor-controls" aria-label="Building floors">
+            <Layers3 size={16} aria-hidden="true" />
+            {[0, ...floors.map(({ id }) => id)].map((floor) => (
+              <button
+                key={floor}
+                className={scene.floor === floor ? 'chosen' : ''}
+                aria-pressed={scene.floor === floor}
+                title={floor ? floors[floor - 1].thai : 'แสดงทุกชั้น'}
+                onClick={() => setScene({ floor })}
+              >
+                {floor ? 'F' + floor : 'All floors'}
+              </button>
+            ))}
+          </div>
+          {vlan && (
+            <span className="floor-filter" style={{ color: vlan.color }}>
+              VLAN {vlan.id}
+            </span>
+          )}
+          <div className="scene-toggles">
+            <button
+              title="แยกชั้นอาคาร"
+              aria-label="Exploded floor view"
+              aria-pressed={scene.exploded}
+              onClick={() => setScene({ exploded: !scene.exploded })}
+            >
+              <Layers3 size={15} />
+              <span>แยกชั้น</span>
+            </button>
+            <AddressToggle />
+            <button
+              title="แผนที่สัญญาณ Wi-Fi"
+              aria-label="Wi-Fi coverage"
+              aria-pressed={scene.coverage}
+              onClick={toggleCoverage}
+            >
+              <Radio size={15} />
+              <span>Wi-Fi</span>
+            </button>
+          </div>
+        </div>
+      )}
       <div
         className={'viewport' + (isTopology ? ' topology-viewport' : '')}
         aria-label={isTopology ? 'Topology map' : 'Interactive 3D building'}
@@ -200,7 +213,7 @@ export function CampusView() {
               fallback={
                 <div className="scene-fallback">
                   <Box size={24} />
-                  Loading the campus model…
+                  กำลังโหลดอาคาร…
                 </div>
               }
             >
@@ -248,73 +261,24 @@ export function CampusView() {
                 }
               />
             </div>
-            {mode === 'interactive' && (
+            {scene.coverage && <RfLegend />}
+            {!result && mode === 'interactive' && (
               <div className="viewport-instructions">
-                <Move size={13} /> Drag to orbit <span /> Scroll to zoom
+                <Move size={13} /> ลากเพื่อหมุน <span /> เลื่อนเพื่อซูม
               </div>
             )}
-            <ExhibitionControls />
-            {active && playback !== 'idle' && (
-              <div className={'hop-bubble ' + (active.action === 'drop' ? 'danger' : '')}>
-                <i className="status-dot" />
-                <span>{active.detail}</span>
-              </div>
-            )}
-            {scene.coverage && (
-              <div className="rf-legend">
-                <Signal size={13} />
-                <span>Estimated RF Coverage — Simulation</span>
-                <div className="rf-scale" />
-                <small>−94 dBm</small>
-                <small>−55 dBm</small>
+            {(result || mode === 'presentation') && (
+              <div className="scene-story-overlay">
+                {playback === 'stopped' ? (
+                  <span className="scene-stopped">หยุดแล้ว · กดเล่นเพื่อเริ่มใหม่</span>
+                ) : (
+                  <SceneStep />
+                )}
+                <FlowControls />
               </div>
             )}
           </>
         )}
-      </div>
-      <div className="scene-footer">
-        <div className="floor-controls" aria-label="Building floors">
-          <Layers3 size={16} aria-hidden="true" />
-          {[0, ...floors.map(({ id }) => id)].map((floor) => (
-            <button
-              key={floor}
-              className={scene.floor === floor ? 'chosen' : ''}
-              aria-pressed={scene.floor === floor}
-              disabled={isTopology}
-              title={floor ? floors[floor - 1].name : 'Show all floors'}
-              onClick={() => setScene({ floor })}
-            >
-              {floor ? 'F' + floor : 'All floors'}
-            </button>
-          ))}
-        </div>
-        {vlan && (
-          <span className="floor-filter" style={{ color: vlan.color }}>
-            VLAN {vlan.id}
-          </span>
-        )}
-        <div className="scene-toggles">
-          <button
-            title="Exploded floor view"
-            aria-label="Exploded floor view"
-            aria-pressed={scene.exploded}
-            disabled={isTopology}
-            onClick={() => setScene({ exploded: !scene.exploded })}
-          >
-            <Layers3 size={15} />
-            <span>Exploded</span>
-          </button>
-          <button
-            title="Wi-Fi coverage"
-            aria-label="Wi-Fi coverage"
-            aria-pressed={scene.coverage}
-            disabled={isTopology}
-            onClick={() => setScene({ coverage: !scene.coverage })}
-          >
-            <Radio size={15} />
-            <span>Wi-Fi</span>
-          </button>
-        </div>
       </div>
     </section>
   )
