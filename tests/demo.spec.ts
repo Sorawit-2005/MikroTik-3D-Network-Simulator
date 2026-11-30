@@ -15,9 +15,43 @@ async function enableFirewallDemo(page: Page) {
   await page.locator('.switch-line').filter({ hasText: 'สาธิต Firewall แบบแยก VLAN' }).click()
 }
 
+test('Settings refreshes RouterOS status independently of the simulation', async ({ page }) => {
+  let connected = false
+  await page.route('**/api/routeros/status', (route) =>
+    route.fulfill({
+      json: connected
+        ? {
+            connection: 'ready',
+            telemetry: {
+              identity: 'EVE CHR',
+              version: '7.x',
+              uptime: '2m',
+              interfaces: [
+                { name: 'ether1', running: true },
+                { name: 'ether2', running: false },
+              ],
+            },
+          }
+        : { connection: 'disconnected', message: 'Lab offline' },
+    }),
+  )
+  await page.goto('/')
+  await page.getByRole('navigation').getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(page.getByText('Live mode · disconnected')).toBeVisible()
+  connected = true
+  await page.getByRole('button', { name: 'อ่านสถานะ RouterOS อีกครั้ง' }).click()
+  await expect(page.getByText('Live mode · connected')).toBeVisible()
+  await expect(page.getByText('EVE CHR · RouterOS 7.x · Uptime 2m')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'RouterOS interfaces' })).toContainText('ether1 · Up')
+  await expect(page.getByRole('list', { name: 'RouterOS interfaces' })).toContainText('ether2 · Down')
+  await expect(page.getByText('Simulation mode', { exact: true })).toBeVisible()
+})
+
 test('production campus renders with WebGL and all eight demos work without remote requests', async ({
   page,
+  baseURL,
 }, info) => {
+  const localOrigin = new URL('/', baseURL).origin
   const errors: string[] = []
   const remote: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -26,7 +60,7 @@ test('production campus renders with WebGL and all eight demos work without remo
   })
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url())
-    if (url.origin === 'http://127.0.0.1:4173') await route.continue()
+    if (url.origin === localOrigin) await route.continue()
     else {
       remote.push(url.href)
       await route.abort()

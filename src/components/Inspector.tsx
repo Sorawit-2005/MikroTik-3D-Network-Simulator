@@ -15,6 +15,7 @@ import {
 import { FirewallPolicy } from './FirewallPolicy'
 import { signalAt } from '../simulation/wireless'
 import { MikroTikDataProvider } from '../providers/MikroTikDataProvider'
+import type { NetworkSnapshot } from '../providers/NetworkDataProvider'
 import { useSimulator } from '../stores/simulator'
 import { deviceKinds, type Device, type Topology } from '../types/network'
 import { Switch, deviceIcons, focusComposer, scrollToCampusOnMobile } from './ui'
@@ -429,16 +430,17 @@ function SettingsPanel() {
   const scene = useSimulator((s) => s.scene),
     setScene = useSimulator((s) => s.setScene)
   const setIpLabels = useSimulator((s) => s.setIpLabels)
-  const [live, setLive] = useState('')
+  const [live, setLive] = useState<NetworkSnapshot | null>(null)
+  const [refreshKey, setRefreshKey] = useState(0)
   useEffect(() => {
     let active = true
-    void new MikroTikDataProvider().getSnapshot().then(({ message }) => {
-      if (active) setLive(message)
+    void new MikroTikDataProvider().getSnapshot().then((snapshot) => {
+      if (active) setLive(snapshot)
     })
     return () => {
       active = false
     }
-  }, [])
+  }, [refreshKey])
   return (
     <>
       {(
@@ -479,8 +481,42 @@ function SettingsPanel() {
       <div className="live-note">
         <Unplug size={17} />
         <div>
-          <strong>Live mode · disconnected</strong>
-          <p>{live}</p>
+          <div role="status">
+            <strong>
+              {live
+                ? `Live mode · ${live.connection === 'ready' ? 'connected' : 'disconnected'}`
+                : 'กำลังตรวจ RouterOS'}
+            </strong>
+            <p>{live?.message}</p>
+            {live?.telemetry && (
+              <>
+                <p>
+                  {live.telemetry.identity} · RouterOS {live.telemetry.version} · Uptime{' '}
+                  {live.telemetry.uptime}
+                </p>
+                <ul aria-label="RouterOS interfaces">
+                  {live.telemetry.interfaces.map(({ name, running }) => (
+                    <li key={name}>
+                      {name} · {running ? 'Up' : 'Down'}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+          {window.location.protocol !== 'file:' && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={!live}
+              onClick={() => {
+                setLive(null)
+                setRefreshKey((previous) => previous + 1)
+              }}
+            >
+              อ่านสถานะ RouterOS อีกครั้ง
+            </button>
+          )}
         </div>
       </div>
     </>

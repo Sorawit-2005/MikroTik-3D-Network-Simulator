@@ -1160,9 +1160,19 @@ select:hover {
 .live-note svg {
   flex-shrink: 0;
 }
+.live-note > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .live-note p {
   margin-top: 4px;
   color: #9eafc6;
+}
+.live-note ul {
+  margin-top: 4px;
+}
+.live-note button {
+  margin-top: 8px;
 }
 
 .topology-viewport {

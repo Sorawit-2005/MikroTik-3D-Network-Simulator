@@ -74,8 +74,24 @@ npm run test:browser
 
 Playwright uses installed Google Chrome and starts its own production preview on port 4173. Close any manual preview on that port before running it. The offline check blocks and records requests outside the local origin. See the [test plan](docs/TEST_PLAN.md).
 
-## Live status and limits
+## Connect RouterOS v7 in EVE-NG
 
-Live mode reports disconnected and supplies no telemetry. The implemented adapter exposes a normalized disconnected snapshot. A future read-only RouterOS gateway requires verified endpoints, HTTPS, a permitted router list, timeouts and server-side credentials.
+1. In VMware Workstation, shut down the EVE VM before opening **Settings → Processors**. Enable **Virtualize Intel VT-x/EPT or AMD-V/RVI** and start the VM. The CHR node must start and open its RouterOS console. If VMware rejects the setting, check `Monitor Mode` in the EVE VM's `vmware.log`. [EVE-NG host requirements](https://www.eve-ng.net/index.php/supported-hardware-and-software-systems/) · [Broadcom virtualization troubleshooting](https://knowledge.broadcom.com/external/article/389469/virtualized-intel-vtxept-not-supported-o.html)
+2. Add a MikroTik CHR v7 node if your lab has only a network object. Connect a CHR management interface to **Management (Cloud0)**. Give that interface an unused address on the VMware management subnet, or use a DHCP reservation. On a VMnet8 setup, the Windows VMnet8 interface and CHR management interface must be reachable from each other. The EVE UI and the CHR node each have their own IP. [EVE-NG guide for adding CHR disk images](https://www.eve-ng.net/index.php/documentation/howtos/howto-add-mikrotik-cloud-router/) · [EVE-NG Cookbook](https://www.eve-ng.net/wp-content/uploads/2024/05/EVE-CE-BOOK-6.2-2024.pdf)
+3. On CHR, configure a server certificate matching the management address and enable `www-ssl`. Allow the Windows management IP to reach it on the lab network. Create a dedicated REST account with the group policies `read,api,rest-api`. Export only the public CA certificate in PEM format if using a lab CA. [RouterOS REST setup](https://manual.mikrotik.com/docs/developer-guides/rest-api/)
+4. From the Windows host, substitute the real CHR IP for `CHR_IP`. Use the username created in the previous step. cURL prompts for the password.
 
-The campus, its KU-* SSIDs, RF values and latency describe an educational model. ARP is simplified and endpoint IPs are preassigned. DHCP DORA, RouterOS emulation, automatic roaming and traffic congestion are outside this build. When WebGL 2 is unavailable, the topology and packet lab remain usable. Future work includes a verified live adapter, DHCP and roaming, floor-plan import and calibrated RF.
+   ```powershell
+   Test-NetConnection CHR_IP -Port 443
+   curl.exe --cacert .\routeros-ca.crt --user monitoring https://CHR_IP/rest/system/resource
+   ```
+
+5. In the project folder, copy `.env.example` to `.env.local`. Set `ROUTEROS_URL` to the HTTPS origin of CHR, fill in the REST account, and set `ROUTEROS_CA_FILE` to the PEM CA path if Node does not already trust it. Escape literal dollar signs as `\$` in dotenv values. Restart `npm.cmd run dev` or `npm.cmd run preview` and open **Settings** at the local web address.
+
+The status panel reads the router identity, version, uptime and interface state when opened or refreshed. The localhost server validates TLS and stores credentials on the Windows host. The 3D campus, packet traces and firewall controls run in the simulator. The standalone exhibit HTML remains available offline.
+
+For a small EVE lab, start with CHR and two VPCS nodes on separate internal networks to test IP connectivity. Use a Linux node when you need an HTTP server or application traffic. [EVE-NG lab examples](https://www.eve-ng.net/index.php/lab-library/various-labs/)
+
+## Simulation limits
+
+The campus, its KU-* SSIDs, RF values and latency describe an educational model. ARP is simplified and endpoint IPs are preassigned. DHCP DORA, RouterOS emulation, automatic roaming and traffic congestion are outside this build. When WebGL 2 is unavailable, the topology and packet lab remain usable.
