@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@source not '../../exhibit';
 
 :root {
   font-family: 'Inter Variable', 'Segoe UI', Tahoma, sans-serif;
