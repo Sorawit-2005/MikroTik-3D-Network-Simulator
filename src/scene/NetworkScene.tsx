@@ -4,24 +4,37 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ComponentRef,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Grid, OrbitControls } from '@react-three/drei'
 import { Vector3 } from 'three'
 import { TriangleAlert } from 'lucide-react'
 import { floors } from '../config/topology'
-import { isFlowFocused, useSimulator } from '../stores/simulator'
+import {
+  isFlowFocused,
+  isPacketFollowing,
+  useSimulator,
+  visibleSceneFloor,
+} from '../stores/simulator'
 import { Floor, getElevation, showFloor } from './building'
 import { Devices, visibleDevices, worldPosition } from './deviceModels'
 import { Links, Packets } from './networkLayers'
 import { Coverage } from './Coverage'
 import { GroundPlaza } from './GroundPlaza'
 
-function Camera() {
+type CameraPose = { destination: Vector3; center: Vector3 }
+
+function Camera({ packetPosition }: { packetPosition: RefObject<Vector3 | null> }) {
   const controls = useRef<ComponentRef<typeof OrbitControls>>(null)
-  const path = useRef<{ destination: Vector3; center: Vector3 }>(null)
+  const path = useRef<CameraPose>(null)
+  const beforeFollow = useRef<CameraPose>(null)
+  const zooming = useRef(false)
+  const offset = useMemo(() => new Vector3(), [])
+  const [manualRevision, setManualRevision] = useState<number>()
   const first = useRef(true)
   const cam = useThree((state) => state.camera)
   const aspect = useThree((state) => state.size.width / state.size.height)
@@ -29,6 +42,7 @@ function Camera() {
   const autoAdvance = useSimulator((s) => s.autoAdvance)
   const revision = useSimulator((s) => s.cameraRevision)
   const view = useSimulator((s) => s.camera)
+  const following = useSimulator(isPacketFollowing)
   const focused = useSimulator((s) => s.topology.devices.find(({ id }) => id === s.cameraDevice))
   const { floor, exploded, coverage } = useSimulator((s) => s.scene)
   useLayoutEffect(() => {
@@ -67,21 +81,47 @@ function Camera() {
       const target = controls.current.target
       const offset = cam.position.clone().sub(target)
       offset.setLength(
-        Math.min(210, Math.max(15, offset.length() * (event as CustomEvent<number>).detail)),
+        Math.min(210, Math.max(6, offset.length() * (event as CustomEvent<number>).detail)),
       )
+      setManualRevision(revision)
+      zooming.current = false
       cam.position.copy(target).add(offset)
       controls.current.update()
     }
     window.addEventListener('campus-zoom', zoom)
     return () => window.removeEventListener('campus-zoom', zoom)
-  }, [cam])
+  }, [cam, revision])
 
   useFrame((_, delta) => {
-    if (!path.current || !controls.current) return
+    const orbit = controls.current
+    if (!orbit) return
     const decay = 1 - Math.exp(-delta * 7)
+    if (following && packetPosition.current) {
+      if (!beforeFollow.current) {
+        beforeFollow.current = { destination: cam.position.clone(), center: orbit.target.clone() }
+        zooming.current = true
+      }
+      path.current = null
+      offset.copy(cam.position).sub(orbit.target)
+      if (zooming.current) {
+        const distance = offset.length()
+        const close = 20 * Math.max(1, 0.9 / aspect)
+        offset.setLength(distance + (Math.min(distance, close) - distance) * decay)
+        if (distance <= close + 0.2) zooming.current = false
+      }
+      orbit.target.lerp(packetPosition.current, decay)
+      cam.position.copy(orbit.target).add(offset)
+      orbit.update()
+      return
+    }
+    if (!following && beforeFollow.current) {
+      path.current ??= beforeFollow.current
+      beforeFollow.current = null
+    }
+    if (!path.current) return
     cam.position.lerp(path.current.destination, decay)
-    controls.current.target.lerp(path.current.center, decay)
-    controls.current.update()
+    orbit.target.lerp(path.current.center, decay)
+    orbit.update()
     if (cam.position.distanceToSquared(path.current.destination) < 0.002) path.current = null
   })
   return (
@@ -93,14 +133,22 @@ function Camera() {
       enableRotate
       enablePan
       enableZoom
-      minDistance={15}
+      minDistance={6}
       maxDistance={210}
       maxPolarAngle={Math.PI * 0.515}
-      autoRotate={mode === 'auto' && view === 'iso' && !coverage && autoAdvance}
+      autoRotate={
+        mode === 'auto' &&
+        view === 'iso' &&
+        !coverage &&
+        autoAdvance &&
+        !following &&
+        manualRevision !== revision
+      }
       autoRotateSpeed={0.65}
       onStart={() => {
         path.current = null
-        if (useSimulator.getState().mode === 'auto') useSimulator.getState().setMode('interactive')
+        zooming.current = false
+        setManualRevision(revision)
       }}
     />
   )
@@ -109,11 +157,13 @@ function Camera() {
 function World() {
   const topology = useSimulator((s) => s.topology)
   const scene = useSimulator((s) => s.scene)
+  const floor = useSimulator(visibleSceneFloor)
+  const packetPosition = useRef<Vector3>(null)
   const focus = useSimulator(isFlowFocused)
   const light = focus ? 0.22 : 1
   const visible = useMemo(
-    () => visibleDevices(topology, scene.floor, scene.hideUpper),
-    [topology, scene.floor, scene.hideUpper],
+    () => visibleDevices(topology, floor, scene.hideUpper),
+    [topology, floor, scene.hideUpper],
   )
   const byFloor = useMemo(
     () => new Map(floors.map(({ id }) => [id, topology.devices.filter((d) => d.floor === id)])),
@@ -140,17 +190,16 @@ function World() {
         fadeDistance={100}
         fadeStrength={1.4}
       />
-      {scene.floor === 0 && <GroundPlaza />}
-      {floors
-        .filter(({ id }) => showFloor(id, scene.floor, scene.hideUpper))
-        .map(({ id }) => (
-          <Floor key={id} id={id} devices={byFloor.get(id)!} />
-        ))}
+      {scene.building && floor === 0 && <GroundPlaza />}
+      {scene.building &&
+        floors
+          .filter(({ id }) => showFloor(id, floor, scene.hideUpper))
+          .map(({ id }) => <Floor key={id} id={id} devices={byFloor.get(id)!} />)}
       <Devices devices={visible} topology={topology} />
       {scene.links && <Links topology={topology} />}
       {scene.coverage && <Coverage topology={topology} />}
-      <Packets topology={topology} />
-      <Camera />
+      <Packets topology={topology} packetPosition={packetPosition} />
+      <Camera packetPosition={packetPosition} />
     </>
   )
 }

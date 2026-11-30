@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import {
   Box,
+  Building2,
   Focus,
   Grid2X2,
   Hash,
@@ -15,7 +16,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { floors } from '../config/topology'
-import { useSimulator, type View } from '../stores/simulator'
+import { useSimulator, visibleSceneFloor, type View } from '../stores/simulator'
 import { AddressToggle, FlowControls, SceneStep } from './OpenHouseFlow'
 import { IconButton, deviceIcons } from './ui'
 import { VlanTools, VlanTopology } from './VlanTopology'
@@ -99,6 +100,7 @@ export function CampusView({ navigate }: { navigate: (view: View) => void }) {
   const { view, scene, mode, camera, topology, setView, setScene, setCamera, result, playback } =
     useSimulator()
   const isTopology = view === 'topology' && mode === 'interactive'
+  const visibleFloor = useSimulator(visibleSceneFloor)
   const vlan = topology.vlans.find(({ id }) => id === scene.vlan)
   function toggleCoverage() {
     const coverage = !scene.coverage
@@ -155,12 +157,13 @@ export function CampusView({ navigate }: { navigate: (view: View) => void }) {
             {[0, ...floors.map(({ id }) => id)].map((floor) => (
               <button
                 key={floor}
-                className={scene.floor === floor ? 'chosen' : ''}
-                aria-pressed={scene.floor === floor}
+                className={visibleFloor === floor ? 'chosen' : ''}
+                aria-pressed={visibleFloor === floor}
                 title={floor ? floors[floor - 1].thai : 'แสดงทุกชั้น'}
                 onClick={() =>
                   setScene({
                     floor,
+                    followPacket: false,
                     ipLabels: floor || window.innerWidth > 740 ? scene.ipLabels : false,
                   })
                 }
@@ -175,6 +178,15 @@ export function CampusView({ navigate }: { navigate: (view: View) => void }) {
             </span>
           )}
           <div className="scene-toggles">
+            <button
+              title="แสดงหรือซ่อนอาคาร"
+              aria-label="แสดงอาคาร"
+              aria-pressed={scene.building}
+              onClick={() => setScene({ building: !scene.building })}
+            >
+              <Building2 size={15} />
+              <span>อาคาร</span>
+            </button>
             <button
               title="แยกชั้นอาคาร"
               aria-label="Exploded floor view"
@@ -225,8 +237,8 @@ export function CampusView({ navigate }: { navigate: (view: View) => void }) {
             </Suspense>
             <div className="viewport-tag" data-label-obstruction>
               <i className="status-dot" />
-              {scene.floor
-                ? 'F' + scene.floor + ' · ' + floors[scene.floor - 1].short
+              {visibleFloor
+                ? 'F' + visibleFloor + ' · ' + floors[visibleFloor - 1].short
                 : 'CAMPUS MODEL'}
             </div>
             <div className="camera-controls" data-label-obstruction>

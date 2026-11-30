@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { Line } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import {
@@ -10,7 +10,7 @@ import {
   type Group,
 } from 'three'
 import { hopColor } from '../simulation/flow'
-import { hopDuration, isFlowFocused, useSimulator } from '../stores/simulator'
+import { hopDuration, isFlowFocused, useSimulator, visibleSceneFloor } from '../stores/simulator'
 import type { Device, NetworkLink, PacketHop, Topology, Vec3 } from '../types/network'
 import { getElevation, showFloor } from './building'
 import { worldPosition } from './deviceModels'
@@ -44,7 +44,8 @@ function cablePoints(a: Device, b: Device, link: NetworkLink, exploded: boolean)
 }
 
 export function Links({ topology }: { topology: Topology }) {
-  const { exploded, floor, hideUpper, vlan } = useSimulator((s) => s.scene)
+  const { exploded, hideUpper, vlan } = useSimulator((s) => s.scene)
+  const floor = useSimulator(visibleSceneFloor)
   const focus = useSimulator(isFlowFocused)
   const geometry = useMemo(() => {
     const vertices: number[] = [],
@@ -128,8 +129,15 @@ interface TraceStep {
   arrow?: { point: Vector3; direction: Quaternion }
 }
 
-export function Packets({ topology }: { topology: Topology }) {
+export function Packets({
+  topology,
+  packetPosition,
+}: {
+  topology: Topology
+  packetPosition: RefObject<Vector3 | null>
+}) {
   const { result, hopIndex, scene, playback } = useSimulator()
+  const floor = useSimulator(visibleSceneFloor)
   const marker = useRef<Group>(null)
   const scratch = useMemo(() => new Vector3(), [])
   const heading = useMemo(() => new Vector3(), [])
@@ -168,11 +176,14 @@ export function Packets({ topology }: { topology: Topology }) {
       }) ?? []
     )
   }, [result, scene.exploded, topology])
-  const isVisible = (device: Device) => showFloor(device.floor, scene.floor, scene.hideUpper)
+  const isVisible = (device: Device) => showFloor(device.floor, floor, scene.hideUpper)
   const current = trace[hopIndex]
 
   useFrame(({ clock }) => {
-    if (!marker.current || !current) return
+    if (!marker.current || !current) {
+      packetPosition.current = null
+      return
+    }
     const state = useSimulator.getState()
     const elapsed =
       state.elapsed +
@@ -188,6 +199,7 @@ export function Packets({ topology }: { topology: Topology }) {
       if (heading.lengthSq() > 0) marker.current.quaternion.setFromUnitVectors(up, heading)
     } else marker.current.quaternion.identity()
     marker.current.position.copy(scratch)
+    packetPosition.current = scratch
     marker.current.scale.setScalar(
       1 + Math.sin(clock.elapsedTime * 8) * (state.playback === 'playing' ? 0.19 : 0.05),
     )

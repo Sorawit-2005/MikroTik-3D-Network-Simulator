@@ -10,6 +10,7 @@ import {
   Play,
   RotateCcw,
   Square,
+  ZoomIn,
 } from 'lucide-react'
 import {
   describeStep,
@@ -21,7 +22,7 @@ import {
 } from '../simulation/flow'
 import { allScenarios } from '../simulation/scenarios'
 import { showFloor } from '../config/floorplan'
-import { useSimulator } from '../stores/simulator'
+import { useSimulator, visibleSceneFloor } from '../stores/simulator'
 import { IconButton } from './ui'
 
 export function FlowControls() {
@@ -73,7 +74,7 @@ export function FlowControls() {
       <IconButton
         icon={canPause ? Pause : Play}
         label={(canPause ? 'Pause ' : 'Play ') + noun}
-        disabled={!canPlay}
+        disabled={!canPlay && mode !== 'auto'}
         onClick={canPause ? pause : play}
       />
       <IconButton
@@ -86,17 +87,28 @@ export function FlowControls() {
       <IconButton
         icon={Square}
         label={mode === 'auto' ? 'Stop demo' : 'Stop ' + noun}
-        disabled={!canPlay || playback === 'stopped'}
+        disabled={(!canPlay && mode !== 'auto') || playback === 'stopped'}
         onClick={stop}
       />
       {canPlay && (
-        <IconButton
-          icon={Focus}
-          label="Focus active data"
-          aria-pressed={scene.flowFocus}
-          title="เน้นเส้นทางข้อมูลและลดแสงฉาก"
-          onClick={() => setScene({ flowFocus: !scene.flowFocus })}
-        />
+        <>
+          <IconButton
+            icon={Focus}
+            label="Focus active data"
+            aria-pressed={scene.flowFocus}
+            title="เน้นเส้นทางข้อมูลและลดแสงฉาก"
+            onClick={() => setScene({ flowFocus: !scene.flowFocus })}
+          />
+          <IconButton
+            icon={ZoomIn}
+            label="ซูมตามแพ็กเก็ต"
+            title="ซูมตามแพ็กเก็ต"
+            aria-pressed={scene.followPacket && !scene.coverage}
+            onClick={() =>
+              setScene({ followPacket: !scene.followPacket || scene.coverage, coverage: false })
+            }
+          />
+        </>
       )}
       <select
         aria-label={presentation ? 'Presentation speed' : 'Flow speed'}
@@ -287,12 +299,13 @@ export function FlowPanel() {
 
 export function SceneStep() {
   const { result, hopIndex, topology, playback, setScene, scene } = useSimulator()
+  const floor = useSimulator(visibleSceneFloor)
   const hop = result?.hops[hopIndex]
   if (!hop || playback === 'stopped') return null
   const device = topology.devices.find(({ id }) => id === hop.device)
   const link = topology.links.find(({ id }) => id === hop.link)
   const from = topology.devices.find(({ id }) => id === hop.from)
-  const seen = (floor: number) => showFloor(floor, scene.floor, scene.hideUpper)
+  const seen = (deviceFloor: number) => showFloor(deviceFloor, floor, scene.hideUpper)
   const outsideView = (device && !seen(device.floor)) || (from && !seen(from.floor))
   return (
     <div
@@ -337,21 +350,14 @@ function revealRoute(setScene: ReturnType<typeof useSimulator.getState>['setScen
 }
 
 export function AddressToggle() {
-  const { scene, selected, topology, setScene, setCamera } = useSimulator()
-  const { ipLabels } = scene
-  function toggle() {
-    if (!ipLabels && window.innerWidth <= 740) {
-      const floor = scene.floor || topology.devices.find(({ id }) => id === selected)?.floor || 1
-      setScene({ ipLabels: true, floor, hideUpper: true, flowFocus: false })
-      setCamera('top')
-    } else setScene(ipLabels ? { ipLabels: false } : { ipLabels: true, flowFocus: false })
-  }
+  const ipLabels = useSimulator((s) => s.scene.ipLabels)
+  const setIpLabels = useSimulator((s) => s.setIpLabels)
   return (
     <button
       title="แสดง IP ทุกอุปกรณ์ในฉาก"
       aria-label="Show all device IPs"
       aria-pressed={ipLabels}
-      onClick={toggle}
+      onClick={() => setIpLabels(!ipLabels, window.innerWidth <= 740)}
     >
       <Hash size={15} />
       <span>ป้าย IP</span>

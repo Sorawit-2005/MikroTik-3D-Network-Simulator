@@ -36,7 +36,8 @@ Open [the exhibit dashboard](http://127.0.0.1:4173/) and leave the terminal runn
 - Deterministic forwarding, simplified ARP, first-match firewall decisions and simulated source NAT. Playback shows the computed hops, including the drop point.
 - Estimated Wi-Fi heatmaps sampled every 0.25 m, with −67, −75 and −85 dBm contours, automatic floor focus when selecting an AP, and 2.4/5 GHz and attenuation controls.
 - One-click Thai demos for traffic inside the building, outbound Internet and inbound Internet. The 3D scene dims around the active route so the packet, direction and IP labels stand out. The playback toolbar can switch focus off.
-- Choose a dedicated demo or return to **ดูทุก VLAN** from the first screen. Auto Exhibition cycles eight scenarios and stays paused when stepped manually.
+- Choose a dedicated demo or return to **ดูทุก VLAN** in Packet lab. Auto Exhibition draws a new source and destination from the full simulated inventory, shows the outcome and stays paused when stepped manually. You can drag or zoom during playback.
+- Use **ซูมตามแพ็กเก็ต** in the playback controls for a close-up camera that follows the data. Use **อาคาร** above the scene to show or hide the building while keeping the network equipment and paths visible.
 - **ผังและไฟล์ VLAN** shows the simulated WAN, MikroTik, floor switches, access points and devices. The diagram distinguishes the LAN connection chain from the inbound and outbound HTTPS decisions that a user can replay. Download all seven VLANs or the current VLAN as JSON.
 - **ป้าย IP** displays addresses in the 3D scene. The mobile layout shows labels one floor at a time. **รายการ IP** searches all 104 campus devices and the simulated Internet endpoint and brings the selected device into view.
 - Packet outcome charts, a device outage toggle and a VLAN 20 trunk fault remain available.

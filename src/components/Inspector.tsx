@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Cable,
   ChevronRight,
@@ -434,6 +434,7 @@ function WlanPanel() {
 function SettingsPanel() {
   const scene = useSimulator((s) => s.scene),
     setScene = useSimulator((s) => s.setScene)
+  const setIpLabels = useSimulator((s) => s.setIpLabels)
   const [live, setLive] = useState('')
   useEffect(() => {
     let active = true
@@ -461,7 +462,11 @@ function SettingsPanel() {
           key={key}
           label={label}
           checked={scene[key]}
-          onChange={(value) => setScene({ [key]: value })}
+          onChange={(value) =>
+            key === 'ipLabels'
+              ? setIpLabels(value, window.innerWidth <= 740)
+              : setScene({ [key]: value })
+          }
         />
       ))}
       <label className="range-field">
@@ -629,6 +634,7 @@ export function Inspector() {
   const view = useSimulator((s) => s.view),
     topology = useSimulator((s) => s.topology)
   const { mode, inspector, result, setInspector } = useSimulator()
+  const body = useRef<HTMLDivElement>(null)
   const contextualView =
     view === 'vlan' ||
     view === 'wlan' ||
@@ -651,6 +657,9 @@ export function Inspector() {
     settings: { title: 'Scene settings', icon: SlidersHorizontal, body: <SettingsPanel /> },
   }[context]
   const Icon = config.icon
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = 0
+  }, [context, inspector])
   return (
     <aside
       className={'panel inspector inspector-' + context}
@@ -676,7 +685,9 @@ export function Inspector() {
           />
         )}
       </div>
-      <div className="inspector-body">{config.body}</div>
+      <div className="inspector-body" ref={body}>
+        {config.body}
+      </div>
       <div className="inspector-footer">
         <Info size={13} />
         <span>Campus data is simulated</span>

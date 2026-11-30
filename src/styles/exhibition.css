@@ -626,6 +626,7 @@
     margin-left: auto;
     min-height: 35px;
     padding: 3px;
+    flex-wrap: wrap;
   }
   .scene-address-labels {
     position: absolute;
@@ -659,6 +660,34 @@
   }
   .floor-controls button {
     padding-inline: 4px;
+  }
+}
+@media (max-width: 360px) {
+  .simulation-badge {
+    gap: 0;
+    font-size: 0;
+  }
+  .mode-controls {
+    flex-wrap: wrap;
+  }
+  .mode-controls button {
+    gap: 3px;
+    padding-inline: 4px;
+  }
+  .campus-head .panel-heading > div {
+    min-width: 0;
+  }
+  .campus-head .panel-heading :is(h2, p) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .scene-toolbar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .scene-toggles {
+    margin-left: auto;
   }
 }
 

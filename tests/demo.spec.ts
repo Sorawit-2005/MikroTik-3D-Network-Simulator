@@ -115,11 +115,15 @@ test('production campus renders with WebGL and all eight demos work without remo
 
   await page.getByRole('button', { name: 'Auto exhibition' }).click()
   await page.getByRole('combobox', { name: 'Flow speed', exact: true }).selectOption('2')
-  await expect(page.locator('.scenario-copy strong')).toHaveText('Same VLAN', { timeout: 15_000 })
+  const pair = page.locator('.auto-caption > span')
+  await expect(pair).toContainText(' → ')
+  const firstPair = await pair.textContent()
+  await expect(pair).not.toHaveText(firstPair!, { timeout: 18_000 })
   await page.getByRole('button', { name: 'Stop demo' }).click()
   await expect(page.locator('.scene-stopped')).toBeVisible()
+  const stoppedPair = await pair.textContent()
   await page.waitForTimeout(1200)
-  await expect(page.locator('.scenario-copy strong')).toHaveText('Same VLAN')
+  await expect(pair).toHaveText(stoppedPair!)
   await expect(page.locator('.scene-step')).toHaveCount(0)
   await page.getByRole('button', { name: 'Take control' }).click()
   await expect(page.getByRole('button', { name: 'Interactive' })).toHaveAttribute(
@@ -222,10 +226,12 @@ test('Auto stays paused after manual stepping through the last hop', async ({ pa
   await page.goto('/')
   await page.getByRole('button', { name: 'Auto exhibition', exact: true }).click()
   await page.getByRole('button', { name: 'Pause flow' }).click()
+  const pair = page.locator('.auto-caption > span')
+  const pausedPair = await pair.textContent()
   await completeRoute(page)
-  await expect(page.locator('.scenario-copy strong')).toHaveText('Internet access')
+  await expect(pair).toHaveText(pausedPair!)
   await page.waitForTimeout(3700)
-  await expect(page.locator('.scenario-copy strong')).toHaveText('Internet access')
+  await expect(pair).toHaveText(pausedPair!)
   await expect(page.getByRole('button', { name: 'Play flow', exact: true })).toBeVisible()
 })
 
@@ -461,4 +467,84 @@ test('a visitor sends Thai text from a phone, reads it on a PC, and replies', as
   await page.getByRole('button', { name: 'กล่องข้อมูล', exact: true }).click()
   await expect(inbox).toContainText('รับแล้ว (0)')
   await expect(inbox).toContainText('ส่งออก (0)')
+})
+
+test('changing the topology VLAN clears the previous VLAN demo when returning to 3D', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByLabel('ดูการทำงาน VLAN').selectOption('vlan-20')
+  await completeRoute(page)
+  await page.getByRole('button', { name: 'ผังและไฟล์ VLAN', exact: true }).click()
+  await page.getByLabel('Selected device').selectOption('pc-3-2')
+  await expect(page.getByLabel('VLAN diagram filter')).toHaveValue('30')
+  await page.getByRole('button', { name: '3D View', exact: true }).click()
+  await expect(page.locator('.floor-filter')).toHaveText('VLAN 30')
+  await expect(page.locator('.scene-step')).toHaveCount(0)
+  await expect(page.locator('.result-banner')).toHaveCount(0)
+})
+
+test('mobile Settings shows one floor of IPs and reset closes the menu at 320 px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto('/')
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  await menu.click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Settings' }).click()
+  await page.locator('label.switch-line').filter({ hasText: 'Show all device IPs' }).click()
+  await expect(page.getByRole('button', { name: 'F1', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('[data-device-ip]')).toHaveCount(21)
+  await menu.click()
+  await page.getByRole('button', { name: 'Reset simulation' }).click()
+  await expect(menu).toHaveAttribute('aria-expanded', 'false')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('fullscreen denial feedback clears on return to Interactive or a reset', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLElement.prototype.requestFullscreen = () =>
+      Promise.reject(new TypeError('Fullscreen denied'))
+  })
+  await page.goto('/')
+  const notice = page.locator('.inline-warning')
+  for (const control of ['Interactive', 'Reset simulation']) {
+    await page.getByRole('button', { name: 'Presentation', exact: true }).click()
+    await expect(notice).toBeVisible()
+    await page.getByRole('button', { name: control, exact: true }).click()
+    await expect(notice).toHaveCount(0)
+  }
+})
+
+test('camera can be dragged and zoomed in Auto while the building and following are switchable', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Auto exhibition', exact: true }).click()
+  const canvas = page.locator('canvas')
+  await expect(canvas).toBeVisible()
+  const bounds = (await canvas.boundingBox())!
+  await page.mouse.move(bounds.x + bounds.width * 0.35, bounds.y + bounds.height * 0.4)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + bounds.width * 0.55, bounds.y + bounds.height * 0.5, {
+    steps: 10,
+  })
+  await page.mouse.up()
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await expect(page.locator('.app')).toHaveClass(/mode-auto/)
+  const follow = page.getByRole('button', { name: 'ซูมตามแพ็กเก็ต', exact: true })
+  await follow.click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'true')
+  const building = page.getByRole('button', { name: 'แสดงอาคาร', exact: true })
+  await building.click()
+  await expect(page.locator('.scene-floor-tag')).toHaveCount(0)
+  await expect(page.locator('.scene-step')).toBeVisible()
+  await building.click()
+  await expect(page.locator('.scene-floor-tag')).toHaveCount(4)
+  await follow.click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.app')).toHaveClass(/mode-auto/)
 })

@@ -31,6 +31,8 @@ const defaultScene = {
   roomLabels: false,
   deviceLabels: true,
   ipLabels: false,
+  building: true,
+  followPacket: false,
   flowFocus: true,
   furniture: true,
   links: true,
@@ -86,6 +88,7 @@ interface Simulator {
   setView(view: View): void
   setMode(mode: DisplayMode): void
   setScene(scene: Partial<typeof defaultScene>): void
+  setIpLabels(visible: boolean, singleFloor?: boolean): void
   setVlan(vlan: number): void
   setDiagramFloor(floor: number): void
   prepareReply(packet: PacketResult): void
@@ -100,6 +103,7 @@ interface Simulator {
   setRequest(request: Partial<PacketRequest>): void
   run(scenarioId?: string, focusDemo?: boolean): void
   runDemo(scenarioId: string): void
+  runAuto(): void
   play(): void
   pause(): void
   next(step?: boolean): void
@@ -119,6 +123,12 @@ const playbackDefaults = {
 }
 const counts = { delivered: 0, blocked: 0, unreachable: 0, invalid: 0 }
 const selection = 'router'
+
+function clearMismatchedVlan(s: Simulator, vlan: number): Partial<Simulator> {
+  return s.activeScenario.startsWith('vlan-') && s.activeScenario !== 'vlan-' + vlan
+    ? { ...playbackDefaults, activeScenario: '', inspector: 'device' }
+    : {}
+}
 
 function recordResult(s: Simulator, result: PacketResult): Partial<Simulator> {
   if (s.recorded) return {}
@@ -157,6 +167,11 @@ export const isFlowFocused = ({ scene, result, playback }: Simulator) =>
   playback !== 'stopped' &&
   !scene.coverage
 
+export const isPacketFollowing = ({ scene, result, playback }: Simulator) =>
+  scene.followPacket && !!result?.hops.length && playback !== 'stopped' && !scene.coverage
+
+export const visibleSceneFloor = (s: Simulator) => (isPacketFollowing(s) ? 0 : s.scene.floor)
+
 export const useSimulator = create<Simulator>((set, get) => ({
   view: 'overview',
   mode: 'interactive',
@@ -187,6 +202,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
             scene: { ...s.scene, vlan: s.diagram.vlan },
             selected: s.diagram.device,
             inspector: 'device',
+            ...clearMismatchedVlan(s, s.diagram.vlan),
           }
         : { view },
     ),
@@ -199,6 +215,15 @@ export const useSimulator = create<Simulator>((set, get) => ({
       scene: { ...s.scene, ...patch },
       cameraDevice: patch.floor === undefined ? s.cameraDevice : '',
     })),
+  setIpLabels: (visible, singleFloor = false) => {
+    const s = get()
+    if (visible && singleFloor) {
+      const floor =
+        s.scene.floor || s.topology.devices.find((device) => device.id === s.selected)?.floor || 1
+      s.setScene({ ipLabels: true, floor, hideUpper: true, flowFocus: false, followPacket: false })
+      s.setCamera('top')
+    } else s.setScene(visible ? { ipLabels: true, flowFocus: false } : { ipLabels: false })
+  },
   setVlan: (vlan) =>
     set((s) => {
       const diagram =
@@ -212,9 +237,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
           : {}),
         scene: { ...s.scene, vlan, ...(vlan ? {} : { floor: 0, ipLabels: false }) },
         ...(vlan ? {} : { camera: 'iso', cameraDevice: '', cameraRevision: s.cameraRevision + 1 }),
-        ...(s.activeScenario.startsWith('vlan-') && s.activeScenario !== 'vlan-' + vlan
-          ? { ...playbackDefaults, activeScenario: '', inspector: 'device' as const }
-          : {}),
+        ...clearMismatchedVlan(s, vlan),
       }
     }),
   setDiagramFloor: (floor) =>
@@ -239,6 +262,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
         inspector: 'device',
         diagram: { vlan, floor, device: selected },
         scene: { ...s.scene, vlan },
+        ...clearMismatchedVlan(s, vlan),
       }
     }),
   setInspector: (inspector) => set({ inspector }),
@@ -355,6 +379,28 @@ export const useSimulator = create<Simulator>((set, get) => ({
       }
     }),
   runDemo: (scenarioId) => get().run(scenarioId, true),
+  runAuto: () => {
+    const { mode, topology, request, setRequest, run } = get()
+    if (mode !== 'auto' || topology.devices.length < 2) return
+    const pick = (devices: Topology['devices']) =>
+      devices[Math.floor(Math.random() * devices.length)]
+    const from = pick(topology.devices)
+    const peers = topology.devices.filter(({ id }) => id !== from.id)
+    const nextPeers =
+      from.id === request.source && peers.length > 1
+        ? peers.filter(({ id }) => id !== request.destination)
+        : peers
+    const to = pick(nextPeers)
+    setRequest({
+      source: from.id,
+      destination: to.id,
+      protocol: 'TCP',
+      port: 443,
+      bytes: 1024,
+      payload: undefined,
+    })
+    run()
+  },
   pause: () =>
     set((s) =>
       s.playback === 'playing'
@@ -369,7 +415,14 @@ export const useSimulator = create<Simulator>((set, get) => ({
     ),
   play: () => {
     const { result, playback } = get()
-    if (!result || playback === 'playing') return
+    if (playback === 'playing') return
+    if (!result?.hops.length) {
+      if (get().mode === 'auto') {
+        set({ autoAdvance: true })
+        get().runAuto()
+      }
+      return
+    }
     if (playback === 'complete' || playback === 'idle' || playback === 'stopped') get().replay()
     else
       set((state) => ({
@@ -413,9 +466,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
     ),
   stop: () =>
     set((s) =>
-      s.result?.hops.length
-        ? { playback: 'stopped', autoAdvance: false, hopIndex: 0, elapsed: 0 }
-        : s,
+      s.result ? { playback: 'stopped', autoAdvance: false, hopIndex: 0, elapsed: 0 } : s,
     ),
   setSpeed: (speed) =>
     set((s) => ({

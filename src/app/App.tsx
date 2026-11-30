@@ -32,7 +32,7 @@ import { Inspector } from '../components/Inspector'
 import { EventLogs, SimulationLab } from '../components/SimulationLab'
 import { focusComposer, IconButton, scrollToCampus } from '../components/ui'
 import { vlanNames } from '../simulation/flow'
-import { scenarios, vlanScenarios } from '../simulation/scenarios'
+import { vlanScenarios } from '../simulation/scenarios'
 import {
   hopDuration,
   isFlowFocused,
@@ -133,8 +133,8 @@ function usePlayback() {
     index = useSimulator((s) => s.hopIndex)
   const start = useSimulator((s) => s.hopStart),
     elapsed = useSimulator((s) => s.elapsed)
-  const speed = useSimulator((s) => s.speed),
-    scenario = useSimulator((s) => s.activeScenario)
+  const speed = useSimulator((s) => s.speed)
+  const result = useSimulator((s) => s.result)
   useEffect(() => {
     if (playback !== 'playing') return
     const remaining = Math.max(0, (hopDuration - elapsed) / speed - (performance.now() - start))
@@ -144,13 +144,40 @@ function usePlayback() {
 
   useEffect(() => {
     if (mode !== 'auto' || !autoAdvance || (playback !== 'complete' && playback !== 'idle')) return
-    const id = (scenarios.findIndex((item) => item.id === scenario) + 1) % scenarios.length
     const timer = window.setTimeout(
-      () => useSimulator.getState().run(scenarios[id].id),
+      () => useSimulator.getState().runAuto(),
       playback === 'idle' ? 450 : 3400,
     )
     return () => window.clearTimeout(timer)
-  }, [autoAdvance, mode, playback, scenario])
+  }, [autoAdvance, mode, playback, result])
+}
+
+function AutoNotice({ takeControl }: { takeControl: () => void }) {
+  const { playback, autoAdvance, result, topology } = useSimulator()
+  const from = topology.devices.find(({ id }) => id === result?.request.source)
+  const to = topology.devices.find(({ id }) => id === result?.request.destination)
+  return (
+    <div className="exhibition-notice">
+      <Activity size={15} />
+      <div className="auto-caption">
+        <strong>
+          {playback === 'stopped'
+            ? 'หยุดการสาธิตแล้ว'
+            : !autoAdvance
+              ? 'พักการสาธิตชั่วคราว'
+              : 'สุ่มคู่ทดลองอัตโนมัติ'}
+        </strong>
+        {from && to && (
+          <span>
+            {from.name} → {to.name}
+          </span>
+        )}
+      </div>
+      <button className="secondary" onClick={takeControl}>
+        Take control
+      </button>
+    </div>
+  )
 }
 
 export function App() {
@@ -160,8 +187,6 @@ export function App() {
     mode = useSimulator((s) => s.mode)
   const setMode = useSimulator((s) => s.setMode),
     reset = useSimulator((s) => s.reset)
-  const playback = useSimulator((s) => s.playback)
-  const autoAdvance = useSimulator((s) => s.autoAdvance)
   const focus = useSimulator(isFlowFocused)
   const vlan = useSimulator((s) => s.scene.vlan)
   const setVlan = useSimulator((s) => s.setVlan)
@@ -169,23 +194,27 @@ export function App() {
   const [fullscreenError, setFullscreenError] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const app = useRef<HTMLDivElement>(null)
+  const fullscreenAttempt = useRef(0)
   useEffect(() => {
     const changed = () => setFull(Boolean(document.fullscreenElement))
     document.addEventListener('fullscreenchange', changed)
     return () => document.removeEventListener('fullscreenchange', changed)
   }, [])
   async function toggleFullscreen(enable = !document.fullscreenElement) {
+    const attempt = ++fullscreenAttempt.current
     try {
       if (enable && !document.fullscreenElement) await app.current?.requestFullscreen()
       else if (!enable && document.fullscreenElement) await document.exitFullscreen()
-      setFullscreenError(false)
+      if (attempt === fullscreenAttempt.current) setFullscreenError(false)
     } catch {
-      setFullscreenError(true)
+      if (attempt === fullscreenAttempt.current) setFullscreenError(true)
     }
   }
   function activateMode(id: DisplayMode) {
     const previous = useSimulator.getState().mode
     if (id === previous) return
+    fullscreenAttempt.current++
+    setFullscreenError(false)
     setMode(id)
     app.current?.scrollTo?.({ top: 0 })
     window.scrollTo({ top: 0 })
@@ -194,7 +223,7 @@ export function App() {
         .getState()
         .setScene({ floor: 0, coverage: false, vlan: 0, ipLabels: false, flowFocus: true })
       useSimulator.getState().setCamera('iso')
-      useSimulator.getState().run(scenarios[0].id)
+      useSimulator.getState().runAuto()
     }
     if (id === 'presentation') void toggleFullscreen(true)
     else if (previous === 'presentation' && document.fullscreenElement) void toggleFullscreen(false)
@@ -263,6 +292,9 @@ export function App() {
             label="Reset simulation"
             onClick={() => {
               reset()
+              setMobileNav(false)
+              fullscreenAttempt.current++
+              setFullscreenError(false)
               if (full) void toggleFullscreen(false)
             }}
           />
@@ -338,7 +370,9 @@ export function App() {
           </div>
           {fullscreenError && (
             <div className="inline-warning" role="status">
-              Browser fullscreen is unavailable. The presentation layout is active.
+              {mode === 'presentation'
+                ? 'Browser fullscreen is unavailable. The presentation layout is active.'
+                : 'Browser fullscreen is unavailable.'}
             </div>
           )}
           {mode === 'interactive' && (
@@ -357,22 +391,7 @@ export function App() {
               </button>
             </section>
           )}
-          {mode === 'auto' && (
-            <div className="exhibition-notice">
-              <Activity size={15} />
-              <strong>Auto exhibition</strong>
-              <span lang="th">
-                {playback === 'stopped'
-                  ? 'หยุดการสาธิตแล้ว'
-                  : !autoAdvance
-                    ? 'พักการสาธิตชั่วคราว'
-                    : 'ระบบกำลังสาธิตอัตโนมัติ'}
-              </span>
-              <button className="secondary" onClick={() => activateMode('interactive')}>
-                Take control
-              </button>
-            </div>
-          )}
+          {mode === 'auto' && <AutoNotice takeControl={() => activateMode('interactive')} />}
           <div className="work-grid">
             <CampusView navigate={navigate} />
             <Inspector />

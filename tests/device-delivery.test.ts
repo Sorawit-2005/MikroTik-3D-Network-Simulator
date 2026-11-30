@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createTopology } from '../src/config/topology'
 import { payloadBytes, simulate } from '../src/simulation/engine'
 import { useSimulator } from '../src/stores/simulator'
@@ -13,6 +13,32 @@ function finish() {
 }
 
 describe('Open Home device delivery', () => {
+  it('draws from all devices for both ends of Auto without restarting the camera', () => {
+    store().reset()
+    store().setMode('auto')
+    const random = vi.spyOn(Math, 'random')
+    try {
+      const devices = store().topology.devices
+      const revision = store().cameraRevision
+      for (let index = 0; index < devices.length; index++) {
+        const target = (index + 1) % devices.length
+        const peerIndex = target > index ? target - 1 : target
+        random
+          .mockReturnValueOnce((index + 0.5) / devices.length)
+          .mockReturnValueOnce((peerIndex + 0.5) / (devices.length - 1))
+        store().runAuto()
+        expect(store().request).toMatchObject({
+          source: devices[index].id,
+          destination: devices[target].id,
+        })
+        expect(store().cameraRevision).toBe(revision)
+        expect(store().mode).toBe('auto')
+      }
+    } finally {
+      random.mockRestore()
+      store().reset()
+    }
+  })
   it('sends a distinct message and receives a reply at every address in the exhibit', () => {
     for (const device of topology.devices) {
       store().reset()
