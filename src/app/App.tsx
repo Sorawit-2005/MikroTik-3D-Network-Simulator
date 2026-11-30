@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   Activity,
-  ArrowRight,
   ArrowDownUp,
   ArrowDownLeft,
   Box,
@@ -286,7 +285,7 @@ export function App() {
           <nav aria-label="Dashboard navigation">
             {(['workspace', 'simulation'] as const).map((section) => (
               <div key={section} className="nav-section">
-                <span>{section === 'workspace' ? 'สำรวจเครือข่าย' : 'เครื่องมือทดลอง'}</span>
+                <span>{section}</span>
                 {navigation
                   .filter((entry) => entry.section === section)
                   .map(({ id, title, icon: Icon }) => (
@@ -315,52 +314,13 @@ export function App() {
           </div>
         </aside>
         <main className="dashboard">
-          <div
-            className={
-              'dashboard-heading' +
-              (mode === 'interactive' && view === 'overview' ? ' exhibit-hero' : '')
-            }
-          >
-            <div className="heading-copy">
+          <div className="dashboard-heading">
+            <div>
               <h1>
-                <small>Campus network</small> ห้องทดลองเครือข่าย
+                Campus network <span>ห้องทดลองเครือข่าย</span>
               </h1>
-              <p>ตามข้อความจากมือถือ ผ่าน Wi-Fi และสวิตช์ ไปถึงคอมพิวเตอร์อีกเครื่องในตึก</p>
+              <p>ลองส่งข้อมูลจากคอมพิวเตอร์ แล้วดูว่า MikroTik พาข้อมูลไปถึงไหน</p>
             </div>
-            {mode === 'interactive' && view === 'overview' && (
-              <button
-                className="entry-route"
-                onClick={() => {
-                  useSimulator.getState().compose('phone-2-1')
-                  focusComposer()
-                }}
-              >
-                <span className="entry-route-title">
-                  ลองส่งข้อความจากมือถือ <ArrowRight size={17} />
-                </span>
-                <span className="entry-diagram" aria-hidden="true">
-                  <span>
-                    <Smartphone />
-                    <small>มือถือ</small>
-                  </span>
-                  <i />
-                  <span>
-                    <Radio />
-                    <small>AP</small>
-                  </span>
-                  <i />
-                  <span>
-                    <Network />
-                    <small>สวิตช์</small>
-                  </span>
-                  <i />
-                  <span>
-                    <Monitor />
-                    <small>คอมพิวเตอร์</small>
-                  </span>
-                </span>
-              </button>
-            )}
             <div className="segmented mode-controls" aria-label="Exhibition mode">
               {modes.map(({ id, label, thai, icon: Icon }) => (
                 <button
@@ -386,33 +346,11 @@ export function App() {
               <button className="primary" onClick={() => startWalkthrough('internet')}>
                 <Globe2 size={17} /> ลองออกอินเทอร์เน็ต
               </button>
-              <button className="secondary" onClick={() => startWalkthrough('inbound')}>
-                <ArrowDownLeft size={17} /> ลองเข้าจากอินเทอร์เน็ต
-              </button>
               <button className="secondary" onClick={() => startWalkthrough('same-vlan')}>
                 <Send size={16} /> ลองส่งในตึก
               </button>
               <button className="secondary" onClick={() => activateMode('auto')}>
                 <TimerReset size={17} /> ดูเดโมอัตโนมัติ
-              </button>
-              <select
-                className="vlan-demo-picker"
-                aria-label="ดูการทำงาน VLAN"
-                value={vlan ? 'vlan-' + vlan : 'all'}
-                onChange={({ target }) => {
-                  if (target.value === 'all') setVlan(0)
-                  else startWalkthrough(target.value)
-                }}
-              >
-                <option value="all">ดูทุก VLAN</option>
-                {vlanScenarios.map(({ id, vlan }) => (
-                  <option key={id} value={id}>
-                    VLAN {vlan} · {vlanNames[vlan!]}
-                  </option>
-                ))}
-              </select>
-              <button className="secondary" onClick={() => navigate('topology')}>
-                <Network size={15} /> ผังและไฟล์ VLAN
               </button>
               <button className="text-action" onClick={() => navigate('lab')}>
                 เลือกเครื่องเอง
@@ -439,7 +377,45 @@ export function App() {
             <CampusView navigate={navigate} />
             <Inspector />
           </div>
-          <SimulationLab />
+          <SimulationLab
+            shortcuts={
+              mode === 'interactive' && (
+                <div className="lab-shortcuts" aria-label="เครื่องมือทดลองเครือข่าย">
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      useSimulator.getState().compose('phone-2-1')
+                      focusComposer()
+                    }}
+                  >
+                    <Smartphone size={15} /> ลองส่งข้อความจากมือถือ
+                  </button>
+                  <button className="secondary" onClick={() => startWalkthrough('inbound')}>
+                    <ArrowDownLeft size={15} /> ลองเข้าจากอินเทอร์เน็ต
+                  </button>
+                  <select
+                    className="vlan-demo-picker"
+                    aria-label="ดูการทำงาน VLAN"
+                    value={vlan ? 'vlan-' + vlan : 'all'}
+                    onChange={({ target }) => {
+                      if (target.value === 'all') setVlan(0)
+                      else startWalkthrough(target.value)
+                    }}
+                  >
+                    <option value="all">ดูทุก VLAN</option>
+                    {vlanScenarios.map(({ id, vlan }) => (
+                      <option key={id} value={id}>
+                        VLAN {vlan} · {vlanNames[vlan!]}
+                      </option>
+                    ))}
+                  </select>
+                  <button className="secondary" onClick={() => navigate('topology')}>
+                    <Network size={15} /> ผังและไฟล์ VLAN
+                  </button>
+                </div>
+              )
+            }
+          />
           <Metrics />
           <div id="traffic-view">
             {view === 'traffic' && (

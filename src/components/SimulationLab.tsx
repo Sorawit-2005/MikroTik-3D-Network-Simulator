@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import {
   ArrowDownLeft,
   ArrowRight,
@@ -58,7 +59,7 @@ function DevicePicker({
   )
 }
 
-export function SimulationLab() {
+export function SimulationLab({ shortcuts }: { shortcuts?: ReactNode }) {
   const state = useSimulator()
   const { topology, request, result, activeScenario, mode, playback, hopIndex } = state
   const now = result?.hops[hopIndex]
@@ -106,6 +107,7 @@ export function SimulationLab() {
         </span>
       </div>
       <div className="lab-body">
+        {shortcuts}
         <form
           className="request-form"
           onSubmit={(event) => {

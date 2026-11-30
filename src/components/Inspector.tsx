@@ -92,23 +92,7 @@ function DevicesPanel({ topology }: { topology: Topology }) {
         >
           Interfaces <span>{device.interfaces.length}</span>
         </button>
-        <button
-          aria-pressed={mail}
-          className={mail ? 'chosen' : ''}
-          onClick={() => setInspector('mailbox')}
-        >
-          กล่องข้อมูล
-        </button>
       </div>
-      <button
-        className="compose-device secondary"
-        onClick={() => {
-          compose(selected)
-          focusComposer()
-        }}
-      >
-        ส่งข้อความจากเครื่องนี้
-      </button>
       {mail ? (
         <DeviceMailbox key={selected} device={selected} />
       ) : tab === 'details' ? (
@@ -183,6 +167,18 @@ function DevicesPanel({ topology }: { topology: Topology }) {
         <PortList device={device} />
       )}
       <div className="device-actions">
+        <button className="secondary" aria-pressed={mail} onClick={() => setInspector('mailbox')}>
+          กล่องข้อมูล
+        </button>
+        <button
+          className="secondary"
+          onClick={() => {
+            compose(selected)
+            focusComposer()
+          }}
+        >
+          ส่งข้อความจากเครื่องนี้
+        </button>
         <button
           className="secondary"
           aria-pressed={request.source === selected}
