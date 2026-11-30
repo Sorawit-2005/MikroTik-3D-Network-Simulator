@@ -88,20 +88,22 @@ test('production campus renders with WebGL and all eight demos work without remo
   await page.getByRole('button', { name: '3D View' }).click()
   await expect(canvas).toBeVisible()
 
-  for (const [name, outcome] of [
-    ['Internet access', 'Delivered'],
-    ['Same VLAN', 'Delivered'],
-    ['Inter-VLAN routing', 'Delivered'],
-    ['Wireless client', 'Delivered'],
-    ['Firewall block', 'Blocked'],
-    ['Cross-floor trunk', 'Delivered'],
-    ['Inbound HTTPS', 'Delivered'],
-    ['Inbound blocked', 'Blocked'],
+  const endpointNetworks = page.locator('.flow-endpoint-network')
+  for (const [name, outcome, from, to] of [
+    ['Internet access', 'Delivered', 'VLAN 20 · นักศึกษา', 'WAN · อินเทอร์เน็ต'],
+    ['Same VLAN', 'Delivered', 'VLAN 20 · นักศึกษา', 'VLAN 20 · นักศึกษา'],
+    ['Inter-VLAN routing', 'Delivered', 'VLAN 30 · บุคลากร', 'VLAN 50 · เซิร์ฟเวอร์'],
+    ['Wireless client', 'Delivered', 'VLAN 20 · นักศึกษา', 'VLAN 20 · นักศึกษา'],
+    ['Firewall block', 'Blocked', 'VLAN 10 · ผู้มาเยือน', 'VLAN 40 · ฝ่ายบริหาร'],
+    ['Cross-floor trunk', 'Delivered', 'VLAN 20 · นักศึกษา', 'VLAN 20 · นักศึกษา'],
+    ['Inbound HTTPS', 'Delivered', 'WAN · อินเทอร์เน็ต', 'VLAN 50 · เซิร์ฟเวอร์'],
+    ['Inbound blocked', 'Blocked', 'WAN · อินเทอร์เน็ต', 'VLAN 50 · เซิร์ฟเวอร์'],
   ]) {
     await page.getByRole('button', { name, exact: true }).click()
     await expect(page.locator('.result-banner strong')).toHaveText('กำลังส่งข้อมูล…')
     await completeRoute(page)
     await expect(page.locator('.result-banner strong')).toHaveText(outcome)
+    await expect(endpointNetworks).toHaveText([from, to])
     await expect(page.locator('.scenario-copy [lang="th"]')).toBeVisible()
   }
 
@@ -547,4 +549,63 @@ test('camera can be dragged and zoomed in Auto while the building and following 
   await follow.click()
   await expect(follow).toHaveAttribute('aria-pressed', 'false')
   await expect(page.locator('.app')).toHaveClass(/mode-auto/)
+})
+
+test('a blocked request keeps the target VLAN visible and highlights the router in 3D', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByLabel('Source device').selectOption('phone-1-3')
+  await page.getByLabel('Destination device').selectOption('phone-2-6')
+  await page.getByLabel('Service', { exact: true }).selectOption('https')
+  await page.getByRole('button', { name: 'ส่งข้อมูล · Send packet' }).click()
+  await completeRoute(page)
+  await expect(page.locator('.flow-endpoint').last()).toContainText('ปลายทางที่ระบุ')
+  await expect(page.locator('.flow-endpoint').last()).toContainText('VLAN 20 · นักศึกษา')
+  await expect(page.locator('.flow-endpoint').last()).toContainText('ข้อมูลไม่ถึงเครื่องนี้')
+  await expect(page.locator('.flow-steps li').last()).toContainText('192.168.99.1')
+  await expect(page.locator('[data-device-ip="router"]')).toBeVisible()
+  await expect(page.locator('[data-device-ip="phone-2-6"]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'ดูอุปกรณ์ในขั้นนี้' }).click()
+  await page.getByLabel('Selected device').selectOption('phone-2-6')
+  await page.getByRole('button', { name: 'กล่องข้อมูล', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'กล่องข้อมูลของอุปกรณ์' })).toContainText('รับแล้ว (0)')
+})
+
+test('camera presets and the full route view leave follow mode without clearing the packet', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Cross-floor trunk', exact: true }).click()
+  await page.getByRole('button', { name: 'Pause flow', exact: true }).click()
+  await page.getByRole('button', { name: 'Step flow', exact: true }).click()
+  const step = page.locator('.scene-step-badge')
+  const pausedStep = await step.innerText()
+  const follow = page.getByRole('button', { name: 'ซูมตามแพ็กเก็ต', exact: true })
+  const locations = () =>
+    page
+      .locator('.scene-floor-tag')
+      .evaluateAll((tags) => tags.map((tag) => tag.getAttribute('style')))
+  for (const name of ['Top-down view', 'Front view', 'Reset camera']) {
+    await follow.click()
+    await expect(follow).toHaveAttribute('aria-pressed', 'true')
+    const followed = await locations()
+    await page.getByRole('button', { name, exact: true }).click()
+    await expect(follow).toHaveAttribute('aria-pressed', 'false')
+    await expect.poll(locations).not.toEqual(followed)
+  }
+  await follow.click()
+  await page.getByRole('button', { name: 'ดูเส้นทางทุกชั้น', exact: true }).click()
+  await expect(follow).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: 'All floors', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.getByRole('button', { name: 'Isometric view' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.scene-floor-tag').first()).toBeVisible()
+  await expect(page.locator('.scene-floor-tag').last()).toBeVisible()
+  await expect(step).toHaveText(pausedStep)
 })

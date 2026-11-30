@@ -220,7 +220,7 @@ export const useSimulator = create<Simulator>((set, get) => ({
     if (visible && singleFloor) {
       const floor =
         s.scene.floor || s.topology.devices.find((device) => device.id === s.selected)?.floor || 1
-      s.setScene({ ipLabels: true, floor, hideUpper: true, flowFocus: false, followPacket: false })
+      s.setScene({ ipLabels: true, floor, hideUpper: true, flowFocus: false })
       s.setCamera('top')
     } else s.setScene(visible ? { ipLabels: true, flowFocus: false } : { ipLabels: false })
   },
@@ -246,7 +246,12 @@ export const useSimulator = create<Simulator>((set, get) => ({
       return { diagram, selected: diagram.device, inspector: 'device' }
     }),
   setCamera: (camera, cameraDevice = '') =>
-    set((s) => ({ camera, cameraDevice, cameraRevision: s.cameraRevision + 1 })),
+    set((s) => ({
+      camera,
+      cameraDevice,
+      cameraRevision: s.cameraRevision + 1,
+      scene: { ...s.scene, followPacket: false },
+    })),
   select: (selected) =>
     set((s) => {
       const device = s.topology.devices.find((d) => d.id === selected)

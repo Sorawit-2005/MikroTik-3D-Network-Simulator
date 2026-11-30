@@ -20,6 +20,7 @@ import {
   outcomeThai,
   vlanNames,
 } from '../simulation/flow'
+import { addressedVlan } from '../simulation/engine'
 import { allScenarios } from '../simulation/scenarios'
 import { showFloor } from '../config/floorplan'
 import { useSimulator, visibleSceneFloor } from '../stores/simulator'
@@ -152,17 +153,8 @@ export function VlanKey({ all = false }: { all?: boolean }) {
 }
 
 export function FlowPanel() {
-  const {
-    result,
-    topology,
-    activeScenario,
-    hopIndex,
-    playback,
-    mode,
-    select,
-    setInspector,
-    setScene,
-  } = useSimulator()
+  const { result, topology, activeScenario, hopIndex, playback, mode, select, setInspector } =
+    useSimulator()
   const list = useRef<HTMLOListElement>(null)
   useEffect(() => {
     const container = list.current
@@ -188,6 +180,8 @@ export function FlowPanel() {
     playback !== 'stopped' &&
     result.hops.slice(0, hopIndex + 1).some(({ action }) => action === 'route')
   const isComplete = playback === 'complete'
+  const missedDestination =
+    isComplete && (result.status === 'blocked' || result.status === 'unreachable')
   const caption = isComplete
     ? outcomeThai[result.status]
     : playback === 'stopped'
@@ -201,15 +195,35 @@ export function FlowPanel() {
         {heading}
       </p>
       <div className="flow-endpoints">
-        {[source, destination].map((device, i) => (
-          <div key={i} className="flow-endpoint">
-            <small>
-              {i ? (result.wanDestination ? 'IP ที่เครื่องภายนอกเรียก' : 'ปลายทาง') : 'ต้นทาง'}
-            </small>
-            <strong>{deviceRole(device)}</strong>
-            <code>{(i ? result.wanDestination : undefined) ?? device?.ip ?? '—'}</code>
-          </div>
-        ))}
+        {[source, destination].map((device, i) => {
+          const vlanId = device && addressedVlan(device, topology)
+          const vlan = topology.vlans.find(({ id }) => id === vlanId)
+          const network = vlan
+            ? 'VLAN ' + vlan.id + ' · ' + (vlanNames[vlan.id] ?? vlan.name)
+            : device?.type === 'internet'
+              ? 'WAN · อินเทอร์เน็ต'
+              : undefined
+          return (
+            <div key={i} className="flow-endpoint">
+              <small>{i ? 'ปลายทางที่ระบุ' : 'ต้นทาง'}</small>
+              <strong>{deviceRole(device)}</strong>
+              <code>{device?.ip ?? '—'}</code>
+              {network && (
+                <span className="flow-endpoint-network" style={{ color: vlan?.color ?? '#a5eefc' }}>
+                  {network}
+                </span>
+              )}
+              {i === 1 && result.wanDestination && (
+                <small>
+                  IP ที่เรียกทาง WAN <code>{result.wanDestination}</code>
+                </small>
+              )}
+              {i === 1 && missedDestination && (
+                <span className="flow-endpoint-missed">ข้อมูลไม่ถึงเครื่องนี้</span>
+              )}
+            </div>
+          )
+        })}
         <ArrowRight className="flow-endpoint-arrow" size={15} aria-hidden="true" />
       </div>
       <VlanKey />
@@ -279,7 +293,7 @@ export function FlowPanel() {
             เปิดกล่องของผู้รับ
           </button>
         )}
-        <button className="secondary" onClick={() => revealRoute(setScene)}>
+        <button className="secondary" onClick={revealRoute}>
           ดูเส้นทางทุกชั้น
         </button>
         <button
@@ -298,7 +312,7 @@ export function FlowPanel() {
 }
 
 export function SceneStep() {
-  const { result, hopIndex, topology, playback, setScene, scene } = useSimulator()
+  const { result, hopIndex, topology, playback, scene } = useSimulator()
   const floor = useSimulator(visibleSceneFloor)
   const hop = result?.hops[hopIndex]
   if (!hop || playback === 'stopped') return null
@@ -337,7 +351,7 @@ export function SceneStep() {
         className="scene-step-all"
         title="ดูเส้นทางทุกชั้น"
         aria-label="Show all route floors"
-        onClick={() => revealRoute(setScene)}
+        onClick={revealRoute}
       >
         <ArrowDown size={14} />
       </button>
@@ -345,8 +359,10 @@ export function SceneStep() {
   )
 }
 
-function revealRoute(setScene: ReturnType<typeof useSimulator.getState>['setScene']) {
-  setScene(window.innerWidth <= 740 ? { floor: 0, ipLabels: false } : { floor: 0 })
+function revealRoute() {
+  const { setScene, setCamera } = useSimulator.getState()
+  setScene({ floor: 0, coverage: false, ...(window.innerWidth <= 740 ? { ipLabels: false } : {}) })
+  setCamera('iso')
 }
 
 export function AddressToggle() {

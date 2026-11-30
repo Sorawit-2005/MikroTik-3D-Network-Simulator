@@ -111,6 +111,7 @@
 }
 .flow-endpoint {
   display: grid;
+  align-content: start;
   gap: 3px;
   min-width: 0;
   padding: 7px 7px 8px;
@@ -137,6 +138,27 @@
 .flow-endpoint code {
   font-size: 11px;
   overflow-wrap: anywhere;
+}
+.flow-endpoint-network,
+.flow-endpoint-missed {
+  font-size: 11px;
+  line-height: 1.35;
+}
+.flow-endpoint-network {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.flow-endpoint-network::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+}
+.flow-endpoint-missed {
+  color: #ffafc1;
 }
 .flow-endpoint-arrow {
   position: absolute;

@@ -56,7 +56,6 @@ export function Devices({ devices, topology }: { devices: Device[]; topology: To
   const active = playback === 'stopped' ? undefined : result?.hops[hopIndex]
   const focused = active && panel === 'route' ? '' : selected
   const routeSource = active ? result?.request.source : undefined
-  const routeTarget = active ? result?.request.destination : undefined
   const model = useMemo(() => {
     const blocks: Block[] = [],
       round: Block[] = []
@@ -169,7 +168,7 @@ export function Devices({ devices, topology }: { devices: Device[]; topology: To
   const addresses = useMemo(() => {
     const labels: AddressLabel[] = []
     for (const device of devices) {
-      const current = [routeSource, routeTarget, active?.device].includes(device.id)
+      const current = device.id === routeSource || device.id === active?.device
       const featured = device.id === focused || current
       if (!device.ip || (!ipLabels && !featured)) continue
       const [x, y, z] = worldPosition(device, exploded)
@@ -183,17 +182,7 @@ export function Devices({ devices, topology }: { devices: Device[]; topology: To
       })
     }
     return labels.sort((a, b) => Number(b.featured) - Number(a.featured))
-  }, [
-    active?.device,
-    devices,
-    exploded,
-    focused,
-    ipLabels,
-    routeSource,
-    routeTarget,
-    topology,
-    vlan,
-  ])
+  }, [active?.device, devices, exploded, focused, ipLabels, routeSource, topology, vlan])
   const addressed = useMemo(() => new Set(addresses.map(({ id }) => id)), [addresses])
 
   return (
