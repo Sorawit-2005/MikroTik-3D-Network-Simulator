@@ -73,7 +73,25 @@ export function SimulationLab({ shortcuts }: { shortcuts?: ReactNode }) {
   const messageService = request.protocol === 'UDP' && request.port === 5000
   const missingMessage = messageService && !request.payload?.trim()
   const oversize = size > payloadLimit
-  const service = services.find(
+  const availableServices = [
+    ...services,
+    ...(topology.policy?.published ?? [])
+      .filter(
+        (entry) =>
+          entry.enabled &&
+          !services.some(
+            (s) => s.protocol === entry.protocol && 'port' in s && s.port === entry.port,
+          ),
+      )
+      .map((entry) => ({
+        id: 'published-' + entry.id,
+        label: entry.protocol + '/' + entry.port + ' · บริการที่เปิดไว้',
+        protocol: entry.protocol,
+        port: entry.port,
+        description: 'จำลองการเรียกบริการที่เปิดรับจากภายนอกตามกฎ Firewall',
+      })),
+  ]
+  const service = availableServices.find(
     (s) => s.protocol === request.protocol && ('port' in s ? s.port : undefined) === request.port,
   )
   const currentDevice = topology.devices.find((d) => d.id === now?.device)
@@ -134,7 +152,7 @@ export function SimulationLab({ shortcuts }: { shortcuts?: ReactNode }) {
               aria-label="Service"
               value={service?.id ?? 'custom'}
               onChange={(event) => {
-                const next = services.find((s) => s.id === event.target.value)
+                const next = availableServices.find((s) => s.id === event.target.value)
                 if (next)
                   edit({
                     protocol: next.protocol,
@@ -146,7 +164,7 @@ export function SimulationLab({ shortcuts }: { shortcuts?: ReactNode }) {
               <option value="custom" disabled>
                 Custom service
               </option>
-              {services.map((s) => (
+              {availableServices.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.label}
                 </option>
@@ -185,6 +203,12 @@ export function SimulationLab({ shortcuts }: { shortcuts?: ReactNode }) {
             ส่งข้อมูล
           </button>
         </form>
+        {service && <p className="service-description">{service.description}</p>}
+        {request.protocol === 'ARP' && (
+          <p className="service-description">
+            ARP ใช้ภายใน VLAN เดียวกัน เลือก Ping หรือบริการ IP เมื่อต้องการข้าม VLAN
+          </p>
+        )}
         {state.replyTo && <p className="reply-note">ตอบกลับเครื่องที่ส่งแพ็กเก็ตนี้มา โดยใช้การเชื่อมต่อเดิม</p>}
         {oversize && (
           <p className="request-warning" role="status">

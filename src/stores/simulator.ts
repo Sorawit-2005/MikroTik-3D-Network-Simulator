@@ -1,10 +1,17 @@
 import { create } from 'zustand'
 import { SimulationDataProvider } from '../providers/SimulationDataProvider'
 import { simulate } from '../simulation/engine'
-import { publishedHttps } from '../simulation/firewall'
+import { defaultPolicy, publishedHttps } from '../simulation/firewall'
 import { allScenarios, scenarios } from '../simulation/scenarios'
 import { defaultRf, type RfSettings } from '../simulation/wireless'
-import type { PacketRequest, PacketResult, Topology } from '../types/network'
+import type {
+  BlockRule,
+  NetworkPolicy,
+  PacketRequest,
+  PacketResult,
+  PublishedService,
+  Topology,
+} from '../types/network'
 
 export type View =
   | 'overview'
@@ -104,6 +111,14 @@ interface Simulator {
   run(scenarioId?: string, focusDemo?: boolean): void
   runDemo(scenarioId: string): void
   runAuto(): void
+  setDemonstration(enabled: boolean): void
+  addBlock(rule: Omit<BlockRule, 'id' | 'enabled'>): void
+  toggleBlock(id: string): void
+  removeBlock(id: string): void
+  addPublished(service: Omit<PublishedService, 'id' | 'enabled'>): boolean
+  togglePublished(id: string): void
+  removePublished(id: string): void
+  respond(): void
   play(): void
   pause(): void
   next(step?: boolean): void
@@ -128,6 +143,15 @@ function clearMismatchedVlan(s: Simulator, vlan: number): Partial<Simulator> {
   return s.activeScenario.startsWith('vlan-') && s.activeScenario !== 'vlan-' + vlan
     ? { ...playbackDefaults, activeScenario: '', inspector: 'device' }
     : {}
+}
+
+function withPolicy(s: Simulator, policy: NetworkPolicy): Partial<Simulator> {
+  return {
+    topology: { ...s.topology, policy },
+    ...playbackDefaults,
+    activeScenario: '',
+    inspector: 'device',
+  }
 }
 
 function recordResult(s: Simulator, result: PacketResult): Partial<Simulator> {
@@ -210,6 +234,73 @@ export const useSimulator = create<Simulator>((set, get) => ({
     if (get().mode === 'auto' && mode === 'interactive') get().pause()
     set({ mode, autoAdvance: mode === 'auto' })
   },
+  setDemonstration: (enabled) =>
+    set((s) =>
+      withPolicy(s, {
+        ...(s.topology.policy ?? defaultPolicy()),
+        demonstration: enabled,
+      }),
+    ),
+  addBlock: (rule) =>
+    set((s) => {
+      if (
+        !s.topology.devices.some((d) => d.id === rule.device && d.type !== 'internet') ||
+        (rule.peer &&
+          (!s.topology.devices.some((d) => d.id === rule.peer) || rule.peer === rule.device))
+      )
+        return s
+      const policy = s.topology.policy ?? defaultPolicy()
+      return withPolicy(s, {
+        ...policy,
+        blocks: [...policy.blocks, { ...rule, id: crypto.randomUUID(), enabled: true }],
+      })
+    }),
+  toggleBlock: (id) =>
+    set((s) => {
+      const policy = s.topology.policy ?? defaultPolicy()
+      return withPolicy(s, {
+        ...policy,
+        blocks: policy.blocks.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)),
+      })
+    }),
+  removeBlock: (id) =>
+    set((s) => {
+      const policy = s.topology.policy ?? defaultPolicy()
+      return withPolicy(s, { ...policy, blocks: policy.blocks.filter((r) => r.id !== id) })
+    }),
+  addPublished: (service) => {
+    const s = get(),
+      policy = s.topology.policy ?? defaultPolicy()
+    if (
+      !s.topology.devices.some((d) => d.id === service.device && d.type !== 'internet') ||
+      !['TCP', 'UDP'].includes(service.protocol) ||
+      !Number.isInteger(service.port) ||
+      service.port < 1 ||
+      service.port > 65535 ||
+      policy.published.some((r) => r.protocol === service.protocol && r.port === service.port)
+    )
+      return false
+    set(
+      withPolicy(s, {
+        ...policy,
+        published: [...policy.published, { ...service, id: crypto.randomUUID(), enabled: true }],
+      }),
+    )
+    return true
+  },
+  togglePublished: (id) =>
+    set((s) => {
+      const policy = s.topology.policy ?? defaultPolicy()
+      return withPolicy(s, {
+        ...policy,
+        published: policy.published.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)),
+      })
+    }),
+  removePublished: (id) =>
+    set((s) => {
+      const policy = s.topology.policy ?? defaultPolicy()
+      return withPolicy(s, { ...policy, published: policy.published.filter((r) => r.id !== id) })
+    }),
   setScene: (patch) =>
     set((s) => ({
       scene: { ...s.scene, ...patch },
@@ -276,7 +367,10 @@ export const useSimulator = create<Simulator>((set, get) => ({
       const rf = { ...s.rf, ...patch }
       return {
         rf,
-        topology: provider.getTopology(rf, s.offline, s.restricted),
+        topology: {
+          ...provider.getTopology(rf, s.offline, s.restricted),
+          policy: s.topology.policy,
+        },
         ...playbackDefaults,
       }
     }),
@@ -287,14 +381,20 @@ export const useSimulator = create<Simulator>((set, get) => ({
         : [...s.offline, id]
       return {
         offline,
-        topology: provider.getTopology(s.rf, offline, s.restricted),
+        topology: {
+          ...provider.getTopology(s.rf, offline, s.restricted),
+          policy: s.topology.policy,
+        },
         ...playbackDefaults,
       }
     }),
   toggleRestriction: () =>
     set((s) => ({
       restricted: !s.restricted,
-      topology: provider.getTopology(s.rf, s.offline, !s.restricted),
+      topology: {
+        ...provider.getTopology(s.rf, s.offline, !s.restricted),
+        policy: s.topology.policy,
+      },
       ...playbackDefaults,
     })),
   setRequest: (patch) =>
@@ -356,6 +456,29 @@ export const useSimulator = create<Simulator>((set, get) => ({
     state.setRequest({ payload: undefined, port: undefined, ...request })
     state.setView('building')
     state.run(undefined, true)
+  },
+  respond: () => {
+    const s = get()
+    if (
+      s.playback !== 'complete' ||
+      s.result?.status !== 'delivered' ||
+      s.result.establishedReply ||
+      ![s.result.request.source, s.result.request.destination].includes('internet')
+    )
+      return
+    const earlier = s.result
+    set({
+      request: {
+        ...earlier.request,
+        source: earlier.request.destination,
+        destination: earlier.request.source,
+        payload:
+          'คำตอบจาก ' + s.topology.devices.find((d) => d.id === earlier.request.destination)?.name,
+        bytes: 512,
+      },
+      replyTo: earlier,
+    })
+    get().run()
   },
   run: (scenarioId, focusDemo = false) =>
     set((s) => {

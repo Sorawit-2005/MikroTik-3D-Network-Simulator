@@ -144,9 +144,13 @@ function usePlayback() {
 
   useEffect(() => {
     if (mode !== 'auto' || !autoAdvance || (playback !== 'complete' && playback !== 'idle')) return
+    const hasReturn =
+      result?.status === 'delivered' &&
+      !result.establishedReply &&
+      [result.request.source, result.request.destination].includes('internet')
     const timer = window.setTimeout(
-      () => useSimulator.getState().runAuto(),
-      playback === 'idle' ? 450 : 3400,
+      () => (hasReturn ? useSimulator.getState().respond() : useSimulator.getState().runAuto()),
+      playback === 'idle' ? 450 : hasReturn ? 1600 : 3400,
     )
     return () => window.clearTimeout(timer)
   }, [autoAdvance, mode, playback, result])

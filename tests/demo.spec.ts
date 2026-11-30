@@ -5,6 +5,16 @@ async function completeRoute(page: Page) {
   for (let i = 0; i < 12 && (await step.isEnabled()); i++) await step.click()
 }
 
+async function openHttps(page: Page) {
+  await page.getByRole('navigation').getByRole('button', { name: 'Firewall', exact: true }).click()
+  await page.getByRole('button', { name: 'เปิดบริการขาเข้า', exact: true }).click()
+}
+
+async function enableFirewallDemo(page: Page) {
+  await page.getByRole('navigation').getByRole('button', { name: 'Firewall', exact: true }).click()
+  await page.locator('.switch-line').filter({ hasText: 'สาธิต Firewall แบบแยก VLAN' }).click()
+}
+
 test('production campus renders with WebGL and all eight demos work without remote requests', async ({
   page,
 }, info) => {
@@ -89,6 +99,8 @@ test('production campus renders with WebGL and all eight demos work without remo
   await expect(canvas).toBeVisible()
 
   const endpointNetworks = page.locator('.flow-endpoint-network')
+  await openHttps(page)
+  await enableFirewallDemo(page)
   for (const [name, outcome, from, to] of [
     ['Internet access', 'Delivered', 'VLAN 20 · นักศึกษา', 'WAN · อินเทอร์เน็ต'],
     ['Same VLAN', 'Delivered', 'VLAN 20 · นักศึกษา', 'VLAN 20 · นักศึกษา'],
@@ -191,6 +203,7 @@ test('guided shortcuts fit the route, emphasize traffic and show WAN directions'
   page,
 }) => {
   await page.goto('/')
+  await openHttps(page)
   await page.getByRole('button', { name: 'F4', exact: true }).click()
   await page.getByRole('button', { name: 'ลองส่งในตึก', exact: true }).click()
   await expect(page.getByRole('button', { name: 'F2', exact: true })).toHaveAttribute(
@@ -555,6 +568,7 @@ test('a blocked request keeps the target VLAN visible and highlights the router 
   page,
 }) => {
   await page.goto('/')
+  await enableFirewallDemo(page)
   await page.getByLabel('Source device').selectOption('phone-1-3')
   await page.getByLabel('Destination device').selectOption('phone-2-6')
   await page.getByLabel('Service', { exact: true }).selectOption('https')
@@ -608,4 +622,77 @@ test('camera presets and the full route view leave follow mode without clearing 
   await expect(page.locator('.scene-floor-tag').first()).toBeVisible()
   await expect(page.locator('.scene-floor-tag').last()).toBeVisible()
   await expect(step).toHaveText(pausedStep)
+})
+
+test('visitors control device and pair blocks and see an Internet reply', async ({ page }) => {
+  await page.goto('/')
+  const firewall = page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Firewall', exact: true })
+  const submit = page.getByRole('button', { name: 'ส่งข้อมูล · Send packet' })
+  const source = page.getByLabel('Source device')
+  const dest = page.getByLabel('Destination device')
+  const run = async (from: string, to: string, status: string) => {
+    await source.selectOption(from)
+    await dest.selectOption(to)
+    await submit.click()
+    await completeRoute(page)
+    await expect(page.locator('.result-banner strong')).toHaveText(status)
+  }
+  await run('phone-1-3', 'pc-2-1', 'Delivered')
+  await firewall.click()
+  await page.getByLabel('คู่เครื่องที่จะบล็อก').selectOption('pc-2-1')
+  await page.getByRole('button', { name: 'เพิ่มกฎบล็อก', exact: true }).click()
+  await run('phone-1-3', 'pc-2-1', 'Blocked')
+  await run('pc-2-1', 'phone-1-3', 'Blocked')
+  await run('phone-1-3', 'pc-3-2', 'Delivered')
+  await firewall.click()
+  await page.getByRole('button', { name: 'ลบกฎ', exact: true }).click()
+  await page.getByLabel('เครื่องที่จะบล็อก', { exact: true }).selectOption('phone-2-1')
+  await page.getByLabel('คู่เครื่องที่จะบล็อก').selectOption('')
+  await page.getByRole('button', { name: 'เพิ่มกฎบล็อก', exact: true }).click()
+  await run('phone-2-1', 'pc-2-1', 'Blocked')
+  await expect(page.locator('.flow-steps li').last()).toContainText('จุดกระจาย Wi-Fi')
+  await run('pc-2-1', 'phone-2-1', 'Blocked')
+  await run('phone-2-1', 'internet', 'Blocked')
+  await firewall.click()
+  await page.locator('.policy-entry .switch-line').click()
+  await run('phone-2-1', 'internet', 'Delivered')
+  await page.getByRole('button', { name: 'ดูข้อมูลตอบกลับ', exact: true }).click()
+  await completeRoute(page)
+  await expect(page.locator('.result-banner strong')).toHaveText('Delivered')
+  await expect(source).toHaveValue('internet')
+  await expect(dest).toHaveValue('phone-2-1')
+  await page.getByRole('button', { name: 'เปิดกล่องของผู้รับ', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'กล่องข้อมูลของอุปกรณ์' })).toContainText(
+    'คำตอบจาก Internet / ISP',
+  )
+})
+
+test('only the chosen published service admits a new WAN request and the rule can be removed', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const firewall = page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Firewall', exact: true })
+  const run = async () => {
+    await page.getByLabel('Source device').selectOption('internet')
+    await page.getByLabel('Destination device').selectOption('pc-2-1')
+    await page.getByLabel('Service', { exact: true }).selectOption('https')
+    await page.getByRole('button', { name: 'ส่งข้อมูล · Send packet' }).click()
+    await completeRoute(page)
+  }
+  await run()
+  await expect(page.locator('.result-banner strong')).toHaveText('Blocked')
+  await firewall.click()
+  await page.getByLabel('เครื่องรับจากภายนอก').selectOption('pc-2-1')
+  await page.getByRole('button', { name: 'เปิดบริการขาเข้า', exact: true }).click()
+  await run()
+  await expect(page.locator('.result-banner strong')).toHaveText('Delivered')
+  await expect(page.locator('.flow-story')).toContainText('198.51.100.20 → 192.168.20.10')
+  await firewall.click()
+  await page.getByRole('button', { name: 'ลบบริการ', exact: true }).click()
+  await run()
+  await expect(page.locator('.result-banner strong')).toHaveText('Blocked')
 })

@@ -129,6 +129,60 @@
 .reply-note {
   margin: 7px 0;
 }
+.service-description,
+.policy-note {
+  margin: 7px 0;
+  color: #afc4d9;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.firewall-policy {
+  display: grid;
+  gap: 10px;
+}
+.policy-editor {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--soft-border);
+}
+.policy-editor h3 {
+  margin: 0;
+  font-size: 13px;
+  color: #d8e8f6;
+}
+.policy-editor input {
+  width: 100%;
+  min-height: 35px;
+  padding: 5px 9px;
+  border: 1px solid #304057;
+  border-radius: 6px;
+  color: #d8e6f6;
+  background: #131e30;
+}
+.policy-entries {
+  display: grid;
+  gap: 7px;
+}
+.policy-entry {
+  padding: 8px;
+  border: 1px solid #304057;
+  border-radius: 6px;
+  background: #131e30;
+}
+.policy-entry .switch-line {
+  margin: 0 0 5px;
+}
+.policy-entry .switch-line > span:first-child {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.policy-entry small {
+  display: block;
+  margin-bottom: 5px;
+  color: #a9bcd1;
+  font-size: 10px;
+}
 @media (max-width: 740px) {
   .request-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));

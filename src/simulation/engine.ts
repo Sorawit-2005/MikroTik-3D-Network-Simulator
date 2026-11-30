@@ -6,7 +6,7 @@ import type {
   PacketResult,
   Topology,
 } from '../types/network'
-import { evaluateFirewall, evaluateInbound, publishedHttps } from './firewall'
+import { evaluateFirewall, evaluateInbound, matchingBlock, publishedHttps } from './firewall'
 
 type Segment = { from: Device; to: Device; link: NetworkLink }
 type Path = Segment[]
@@ -186,6 +186,7 @@ export function simulate(
   const sourceVlan = addressedVlan(source, topo)
   const isInternet = destination.type === 'internet'
   const destVlan = addressedVlan(destination, topo)
+  const blocked = matchingBlock(topo.policy, request)
   if ((!inbound && !sourceVlan) || (!isInternet && !destVlan))
     return finish('invalid', 'Endpoint IP address and VLAN must match a configured subnet.')
   const routed = inbound || isInternet || sourceVlan !== destVlan
@@ -240,7 +241,22 @@ export function simulate(
   const walk = (start: Device, end: Device, vlan: number) => {
     const path = vlanLane(topo, start, end, vlan)
     if (path) {
-      path.forEach((segment) => append(segment, vlan))
+      for (const segment of path) {
+        if (
+          !routed &&
+          blocked &&
+          ['core-switch', 'access-switch', 'access-point'].includes(segment.from.type)
+        )
+          return dropRule(segment.from, vlan)
+        append(segment, vlan)
+        if (
+          !routed &&
+          blocked &&
+          ['core-switch', 'access-switch', 'access-point'].includes(segment.to.type)
+        )
+          return dropRule(segment.to, vlan)
+      }
+      if (!routed && blocked) return dropRule(start, vlan)
       return
     }
     const physical = findPath(topo, start, end, ({ link }) => link.kind !== 'wan')
@@ -260,13 +276,22 @@ export function simulate(
     return finish('unreachable', reason)
   }
 
+  function dropRule(device: Device, vlan?: number) {
+    const reason = 'ถูกบล็อกตามกฎ ' + blocked!.name + ' ที่ ' + device.name
+    hops.push({ device: device.id, action: 'drop', vlan, detail: reason })
+    return finish('blocked', reason, blocked!.name)
+  }
+
   if (inbound) {
     const gateway = router!
     const wan = wanLink(topo, gateway, source)
-    const wanDestination = publishedHttps.publicIp
+    const wanDestination = established
+      ? (replyTo?.sourceNat?.to ?? publishedHttps.publicIp)
+      : publishedHttps.publicIp
     if (!wan) return { ...finish('unreachable', 'Inbound WAN path unavailable.'), wanDestination }
     append({ from: source, to: gateway, link: wan })
-    const rule = established ? responseRule : evaluateInbound(request, destVlan!)
+    if (blocked) return { ...dropRule(gateway), wanDestination }
+    const rule = established ? responseRule : evaluateInbound(request, topo.policy)
     if (rule.action === 'deny') {
       const reason = 'Blocked by ' + rule.id + ' at the MikroTik router.'
       hops.push({ device: gateway.id, action: 'drop', detail: reason })
@@ -293,14 +318,14 @@ export function simulate(
       vlan: destVlan,
       detail: established
         ? 'Reply delivered to the original sender'
-        : 'Delivered to the published HTTPS service',
+        : 'Delivered to the published service',
     })
     return {
       ...finish(
         'delivered',
         established
           ? 'Reply returned through the existing NAT mapping to the original sender.'
-          : 'Inbound HTTPS delivered to the academic server after firewall allow and destination NAT.',
+          : 'Inbound service delivered after firewall allow and destination NAT.',
         rule.id,
       ),
       wanDestination,
@@ -323,9 +348,10 @@ export function simulate(
   const gateway = router!
   const gatewayError = walk(source, gateway, sourceVlan!)
   if (gatewayError) return gatewayError
+  if (blocked) return dropRule(gateway, sourceVlan)
   const rule = established
     ? responseRule
-    : evaluateFirewall(sourceVlan!, isInternet ? 'internet' : destVlan!, request)
+    : evaluateFirewall(sourceVlan!, isInternet ? 'internet' : destVlan!, request, topo.policy)
   if (rule.action === 'deny') {
     const reason = 'Blocked by ' + rule.id + ' at the MikroTik router.'
     hops.push({ device: gateway.id, vlan: sourceVlan, action: 'drop', detail: reason })
@@ -354,12 +380,15 @@ export function simulate(
       return finish('unreachable', 'WAN path unavailable.', rule.id)
     }
     append({ from: gateway, to: destination, link: wan }, undefined, 'deliver')
-    return finish(
-      'delivered',
-      'Delivered to the Internet after firewall allow and source NAT.',
-      rule.id,
-      true,
-    )
+    return {
+      ...finish(
+        'delivered',
+        'Delivered to the Internet after firewall allow and source NAT.',
+        rule.id,
+        true,
+      ),
+      sourceNat: { from: source.ip!, to: publishedHttps.publicIp },
+    }
   }
 
   const deliveryError = walk(gateway, destination, destVlan!)

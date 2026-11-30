@@ -42,6 +42,8 @@ describe('Open Home device delivery', () => {
   it('sends a distinct message and receives a reply at every address in the exhibit', () => {
     for (const device of topology.devices) {
       store().reset()
+      if (device.type === 'internet')
+        store().addPublished({ device: 'server-1', protocol: 'TCP', port: 443 })
       store().compose(device.id)
       const message = 'ทักทายจาก ' + device.id
       store().setRequest({ payload: message, bytes: payloadBytes(message) })

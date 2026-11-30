@@ -77,6 +77,30 @@ export interface Topology {
   vlans: Vlan[]
   wireless: WirelessNetwork[]
   routerId: string
+  policy?: NetworkPolicy
+}
+
+export interface BlockRule {
+  id: string
+  name: string
+  device: string
+  peer?: string
+  scope: 'lan' | 'wan' | 'all'
+  enabled: boolean
+}
+
+export interface PublishedService {
+  id: string
+  device: string
+  protocol: 'TCP' | 'UDP'
+  port: number
+  enabled: boolean
+}
+
+export interface NetworkPolicy {
+  demonstration: boolean
+  blocks: BlockRule[]
+  published: PublishedService[]
 }
 
 export interface PacketRequest {
@@ -110,6 +134,7 @@ export interface PacketResult {
   nat?: boolean
   wanDestination?: string
   destinationNat?: { from: string; to: string }
+  sourceNat?: { from: string; to: string }
   establishedReply?: boolean
 }
 

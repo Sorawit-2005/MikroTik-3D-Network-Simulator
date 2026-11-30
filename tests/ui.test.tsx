@@ -84,6 +84,7 @@ describe('Campus dashboard', () => {
     expect(useSimulator.getState().scene.floor).toBe(1)
   })
   it('UI-005 resets packet history, floor, scene and playback', async () => {
+    useSimulator.getState().setDemonstration(true)
     render(<App />)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Firewall block' }))

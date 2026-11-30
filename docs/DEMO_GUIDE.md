@@ -16,6 +16,10 @@ Open [the local dashboard](http://127.0.0.1:4173/) in a browser with WebGL 2. Le
 
 ## Walk-up visitors
 
+Open **Firewall** to choose rules. The initial session allows internal VLAN traffic and outbound Internet traffic. **สาธิต Firewall แบบแยก VLAN** enables the restricted teaching rules. Add a device or device-pair block, choose LAN/WAN scope, and use its switch or delete button to restore access. The block applies to both directions. For two devices in the same VLAN it acts at a switch or AP.
+
+New inbound services start closed. Choose a device, TCP or UDP and a port under **เปิดบริการรับจากอินเทอร์เน็ต**, then press **เปิดบริการขาเข้า**. The simulated public IP is `198.51.100.20`. A protocol and port maps to one internal device. After a successful WAN request, **ดูข้อมูลตอบกลับ** plays the return path. Auto plays successful WAN replies automatically. Service descriptions appear below the packet form.
+
 ให้นักเรียนกด **ลองส่งข้อความจากมือถือ** พิมพ์ชื่อเล่นหรือคำทักทายแล้วกด **ส่งข้อมูล** เมื่อแพ็กเก็ตถึงคอมพิวเตอร์ให้กด **เปิดกล่องของผู้รับ** และ **ตอบกลับ** จากนั้นเปิดกล่องที่มือถือเพื่ออ่านคำตอบ นักเรียนเลือกอุปกรณ์อื่นเองได้ใน **Device inspector → ส่งข้อความจากเครื่องนี้** กล่องข้อมูลอ้างอิงแพ็กเก็ตที่เล่นจบ 50 รายการล่าสุดของแท็บนั้น
 
 1. From the first screen, try **ลองออกอินเทอร์เน็ต** (outbound Internet) and **ลองส่งในตึก** (local switching). Open **เลือกเครื่องเอง** to find **ลองเข้าจากอินเทอร์เน็ต** (inbound HTTPS). The guided shortcuts frame their routes.
@@ -35,11 +39,11 @@ Open [the local dashboard](http://127.0.0.1:4173/) in a browser with WebGL 2. Le
    _เราเตอร์ส่งข้อมูล HTTPS จากเครือข่ายบุคลากรไปยังเซิร์ฟเวอร์_
 5. **Wireless client**. Show the Wi-Fi hop into KU-Student and enable **Wi-Fi** to show estimated coverage.
    _มือถือเชื่อมต่อจุดกระจายสัญญาณและเข้าสู่ VLAN ของนักศึกษา_
-6. **Firewall block**. Step until the red marker shows where Guest traffic stops.
+6. **Firewall block**. Enable **สาธิต Firewall แบบแยก VLAN** in Interactive mode, then run this scene and step until the red marker shows where Guest traffic stops.
    _ไฟร์วอลล์บล็อกข้อมูลจากผู้มาเยือนก่อนเข้าถึงฝ่ายบริหาร_
 7. **Cross-floor trunk**. Point out the tagged VLAN 20 frames between floors 2 and 3.
    _สาย Trunk ส่งแพ็กเก็ตข้ามชั้นโดยใช้แท็ก VLAN 20_
-8. Compare **Inbound HTTPS** with **Inbound blocked**. The authorized flow translates the demo WAN address `198.51.100.20` to the academic server at `192.168.50.10`. A request to the same public address on a non-published port stops at MikroTik.
+8. Open TCP/443 for Academic Server in **Firewall**, then compare **Inbound HTTPS** with **Inbound blocked**. The authorized flow translates the demo WAN address `198.51.100.20` to the academic server at `192.168.50.10`. A request to the same public address on a non-published port stops at MikroTik.
 9. Open **Packet details and hop timeline** for the protocol, tags, firewall decision and estimated latency. To compare the Wi-Fi footprint, open **Wi-Fi**, choose an AP and switch between 2.4 and 5 GHz. The view follows the AP to its floor. The thin contours mark −67, −75 and −85 dBm in the simulation.
 
 To show a trunk fault, switch to Interactive, open **VLANs**, enable **Remove VLAN 20 from F3 trunk**, and rerun **Cross-floor trunk**. To demonstrate a switch outage, select **Floor 2 Access Switch**, press **Simulate outage**, and rerun **Same VLAN**. Reset the simulation before returning to the public loop.

@@ -227,6 +227,17 @@ export function FlowPanel() {
         <ArrowRight className="flow-endpoint-arrow" size={15} aria-hidden="true" />
       </div>
       <VlanKey />
+      {result.sourceNat &&
+        playback !== 'stopped' &&
+        result.hops.slice(0, hopIndex + 1).some((hop) => hop.action === 'route') && (
+          <p className="flow-reason">
+            Source NAT ·{' '}
+            <code>
+              {result.sourceNat.from} → {result.sourceNat.to}
+            </code>
+          </p>
+        )}
+      {result.establishedReply && <p className="flow-reason">คำตอบกลับตามการเชื่อมต่อเดิม</p>}
       {translated && (
         <p className="flow-reason">
           DNAT ·{' '}
@@ -277,6 +288,14 @@ export function FlowPanel() {
       </ol>
       {isComplete && <p className="flow-reason">{result.reason}</p>}
       <div className="flow-actions">
+        {isComplete &&
+          result.status === 'delivered' &&
+          !result.establishedReply &&
+          [result.request.source, result.request.destination].includes('internet') && (
+            <button className="primary" onClick={() => useSimulator.getState().respond()}>
+              ดูข้อมูลตอบกลับ
+            </button>
+          )}
         {mode === 'interactive' && isComplete && result.status === 'delivered' && (
           <button
             className="primary"

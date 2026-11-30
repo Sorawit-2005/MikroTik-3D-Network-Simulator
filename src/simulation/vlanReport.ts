@@ -105,6 +105,7 @@ export function getVlanReport(topology: Topology, vlanId: number) {
       link: wan ?? topology.links.find(({ kind }) => kind === 'wan') ?? null,
       available: wanAvailable,
       publishedHttps,
+      publishedServices: topology.policy?.published ?? [],
     },
     wirelessNetworks: topology.wireless.filter((network) => network.vlan === vlanId),
     devices,
@@ -120,6 +121,7 @@ export function buildVlanExport(topology: Topology, selectedVlan?: number) {
     schemaVersion: 1,
     dataSource: 'simulation' as const,
     scope: selectedVlan ? 'selected-vlan' : 'all-vlans',
+    firewall: topology.policy ?? { demonstration: false, blocks: [], published: [] },
     topology: vlans.flatMap(({ id }) => getVlanReport(topology, id) ?? []),
   }
 }

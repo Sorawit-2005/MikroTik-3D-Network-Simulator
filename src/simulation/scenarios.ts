@@ -45,9 +45,9 @@ export const scenarios: Scenario[] = [
   {
     id: 'blocked',
     title: 'Firewall block',
-    thai: 'ไฟร์วอลล์บล็อกผู้มาเยือนที่พยายามเข้าถึงฝ่ายบริหาร',
+    thai: 'ทดลอง Guest ไปฝ่ายบริหารตามกฎ Firewall ที่เปิดไว้',
     description:
-      'A guest phone attempts to reach an admin computer. The packet stops at the MikroTik router.',
+      'A guest phone reaches Admin by default. Enable the Firewall demonstration or add a block rule to stop it.',
     request: {
       source: 'phone-1-1',
       destination: 'pc-4-1',
@@ -68,7 +68,7 @@ export const scenarios: Scenario[] = [
     title: 'Inbound HTTPS',
     thai: 'เครื่องภายนอกเข้าบริการ HTTPS ของมหาวิทยาลัย',
     description:
-      'An external device reaches the published HTTPS service through MikroTik inbound firewall and destination NAT.',
+      'Open TCP/443 for Academic Server in Firewall to allow this request through destination NAT.',
     request: {
       source: 'internet',
       destination: 'server-1',
@@ -112,11 +112,51 @@ export const vlanScenarios: Scenario[] = [
 export const allScenarios = [...scenarios, ...vlanScenarios]
 
 export const services = [
-  { label: 'ข้อความใน LAN · UDP 5000', id: 'message', protocol: 'UDP', port: 5000 },
-  { label: 'HTTPS · TCP 443', id: 'https', protocol: 'TCP', port: 443 },
-  { label: 'Ping · ICMP', id: 'ping', protocol: 'ICMP' },
-  { label: 'HTTP · TCP 80', id: 'http', protocol: 'TCP', port: 80 },
-  { label: 'DNS · UDP 53', id: 'dns', protocol: 'UDP', port: 53 },
-  { label: 'SSH · TCP 22', id: 'ssh', protocol: 'TCP', port: 22 },
-  { label: 'ARP · Layer 2', id: 'arp', protocol: 'ARP' },
+  {
+    label: 'ข้อความ · UDP 5000',
+    id: 'message',
+    protocol: 'UDP',
+    port: 5000,
+    description: 'ส่งข้อความและเปิดอ่านที่กล่องผู้รับ ใช้ได้ในตึกและออกอินเทอร์เน็ตตามกฎที่เลือก',
+  },
+  {
+    label: 'HTTPS · TCP 443',
+    id: 'https',
+    protocol: 'TCP',
+    port: 443,
+    description: 'จำลองคำขอเว็บแบบเข้ารหัส และดูเส้นทางคำตอบกลับ',
+  },
+  {
+    label: 'Ping · ICMP',
+    id: 'ping',
+    protocol: 'ICMP',
+    description: 'ทดสอบว่าแพ็กเก็ตไปถึงเครื่องปลายทางได้หรือไม่',
+  },
+  {
+    label: 'HTTP · TCP 80',
+    id: 'http',
+    protocol: 'TCP',
+    port: 80,
+    description: 'จำลองคำขอเว็บแบบไม่เข้ารหัส',
+  },
+  {
+    label: 'DNS · UDP 53',
+    id: 'dns',
+    protocol: 'UDP',
+    port: 53,
+    description: 'จำลองคำถามชื่อเว็บไซต์เพื่อหา IP ของเว็บไซต์',
+  },
+  {
+    label: 'SSH · TCP 22',
+    id: 'ssh',
+    protocol: 'TCP',
+    port: 22,
+    description: 'จำลองการเชื่อมต่อจัดการเครื่องระยะไกล',
+  },
+  {
+    label: 'ARP · Layer 2',
+    id: 'arp',
+    protocol: 'ARP',
+    description: 'ค้นหา MAC ของเครื่องใน VLAN เดียวกัน เฟรม ARP อยู่ภายใน VLAN นั้น',
+  },
 ] as const

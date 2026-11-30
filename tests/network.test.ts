@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createTopology } from '../src/config/topology'
 import { simulate } from '../src/simulation/engine'
+import { defaultPolicy } from '../src/simulation/firewall'
 import { scenarios, vlanScenarios } from '../src/simulation/scenarios'
 import { buildVlanExport, getVlanReport } from '../src/simulation/vlanReport'
 import { associate, defaultRf, estimateRssi, referencePathLoss } from '../src/simulation/wireless'
@@ -45,7 +46,7 @@ describe('Campus network', () => {
   it('NET-003 routes Staff HTTPS from VLAN 30 to the academic server in VLAN 50', () => {
     const result = simulate(topology, request('routing'))
     expect(result.status).toBe('delivered')
-    expect(result.rule).toBe('Staff academic HTTPS')
+    expect(result.rule).toBe('อนุญาตข้าม VLAN')
     expect(result.hops.find((h) => h.action === 'route')).toMatchObject({
       device: 'router',
       vlan: 50,
@@ -53,7 +54,10 @@ describe('Campus network', () => {
     expect(result.hops.at(-1)).toMatchObject({ device: 'server-1', action: 'deliver' })
   })
   it('NET-004 stops a Guest packet at the router', () => {
-    const result = simulate(topology, request('blocked'))
+    const result = simulate(
+      { ...topology, policy: { ...defaultPolicy(), demonstration: true } },
+      request('blocked'),
+    )
     expect(result.status).toBe('blocked')
     expect(result.rule).toBe('Guest network isolation')
     expect(result.hops.at(-1)).toMatchObject({ device: 'router', action: 'drop' })
@@ -108,7 +112,12 @@ describe('Campus network', () => {
     expect(simulate(misconfigured, request('cross-floor')).status).toBe('unreachable')
   })
   it('applies default deny to unsupported routed services and limits ARP to a VLAN', () => {
-    expect(simulate(topology, { ...request('routing'), port: 22 }).rule).toBe('Default deny')
+    expect(
+      simulate(
+        { ...topology, policy: { ...defaultPolicy(), demonstration: true } },
+        { ...request('routing'), port: 22 },
+      ).rule,
+    ).toBe('Default deny')
     expect(
       simulate(topology, { ...request('routing'), protocol: 'ARP', port: undefined }).status,
     ).toBe('blocked')
@@ -158,12 +167,18 @@ describe('Providers', () => {
 
 describe('Internet boundary and VLAN demos', () => {
   const topology = createTopology()
+  topology.policy = {
+    ...defaultPolicy(),
+    published: [
+      { id: 'test-https', device: 'server-1', protocol: 'TCP', port: 443, enabled: true },
+    ],
+  }
   const inbound = scenarios.find(({ id }) => id === 'inbound')!.request
 
   it('translates inbound HTTPS to the published server after crossing WAN and firewall', () => {
     const result = simulate(topology, inbound)
     expect(result.status).toBe('delivered')
-    expect(result.rule).toBe('Published academic HTTPS')
+    expect(result.rule).toBe('เปิดบริการ TCP/443')
     expect(result.destinationNat).toEqual({ from: '198.51.100.20', to: '192.168.50.10' })
     expect(result.hops[1]).toMatchObject({
       from: 'internet',
@@ -230,7 +245,12 @@ describe('VLAN topology export', () => {
   })
 
   it('exports all seven VLANs and the WAN policy result for the published server', () => {
-    const data = buildVlanExport(createTopology())
+    const topology = createTopology()
+    topology.policy = {
+      ...defaultPolicy(),
+      published: [{ id: 'https', device: 'server-1', protocol: 'TCP', port: 443, enabled: true }],
+    }
+    const data = buildVlanExport(topology)
     expect(data.topology.map(({ vlan }) => vlan.id)).toEqual([10, 20, 30, 40, 50, 60, 99])
     const server = data.topology
       .find(({ vlan }) => vlan.id === 50)

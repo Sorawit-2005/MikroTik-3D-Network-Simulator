@@ -12,17 +12,11 @@ import {
   SlidersHorizontal,
   Unplug,
 } from 'lucide-react'
-import {
-  evaluateFirewall,
-  evaluateInbound,
-  firewallRules,
-  inboundRules,
-  publishedHttps,
-} from '../simulation/firewall'
+import { FirewallPolicy } from './FirewallPolicy'
 import { signalAt } from '../simulation/wireless'
 import { MikroTikDataProvider } from '../providers/MikroTikDataProvider'
 import { useSimulator } from '../stores/simulator'
-import { deviceKinds, type Device, type Protocol, type Topology } from '../types/network'
+import { deviceKinds, type Device, type Topology } from '../types/network'
 import { Switch, deviceIcons, focusComposer, scrollToCampusOnMobile } from './ui'
 import { DeviceMailbox } from './DeviceMailbox'
 import { AddressDirectory } from './AddressDirectory'
@@ -493,143 +487,6 @@ function SettingsPanel() {
   )
 }
 
-function FirewallPanel() {
-  const vlans = useSimulator((s) => s.topology.vlans)
-  const [from, setFrom] = useState<number | 'internet'>(10)
-  const [to, setTo] = useState<number | 'internet'>(40)
-  const [protocol, setProtocol] = useState<Protocol>('TCP')
-  const [port, setPort] = useState('443')
-  const [decision, setDecision] = useState('')
-  const [action, setAction] = useState('')
-  return (
-    <>
-      <p className="panel-description">
-        Routed traffic is checked against these rules in order. The first match determines the
-        outcome.
-      </p>
-      <form
-        className="policy-form"
-        onChange={() => setDecision('')}
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (typeof from === 'number' && from === to) {
-            setAction('')
-            setDecision('Local switching · this flow stays inside one VLAN.')
-            return
-          }
-          const request = {
-            source: from === 'internet' ? 'internet' : '',
-            destination: to === publishedHttps.vlan ? publishedHttps.device : '',
-            bytes: 64,
-            protocol,
-            port: protocol === 'ICMP' ? undefined : Number(port),
-          }
-          const rule =
-            from === 'internet'
-              ? evaluateInbound(request, typeof to === 'number' ? to : 0)
-              : evaluateFirewall(from, to, request)
-          setAction(rule.action)
-          setDecision(rule.action.toUpperCase() + ' · ' + rule.id)
-        }}
-      >
-        <label className="field-label">
-          Source VLAN
-          <select
-            value={from}
-            onChange={(event) =>
-              setFrom(event.target.value === 'internet' ? 'internet' : Number(event.target.value))
-            }
-          >
-            <option value="internet">Internet / inbound WAN</option>
-            {vlans.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {id} · {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field-label">
-          Destination VLAN
-          <select
-            value={to}
-            onChange={(event) =>
-              setTo(event.target.value === 'internet' ? 'internet' : Number(event.target.value))
-            }
-          >
-            {vlans.map(({ id, name }) => (
-              <option key={id} value={id}>
-                {id} · {name}
-              </option>
-            ))}
-            <option value="internet">Internet</option>
-          </select>
-        </label>
-        <label className="field-label">
-          Protocol
-          <select
-            value={protocol}
-            onChange={(event) => setProtocol(event.target.value as Protocol)}
-          >
-            {['ICMP', 'TCP', 'UDP'].map((item) => (
-              <option key={item}>{item}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field-label">
-          Destination port
-          <input
-            type="number"
-            min="1"
-            max="65535"
-            required
-            value={port}
-            onChange={(event) => setPort(event.target.value)}
-            disabled={protocol === 'ICMP'}
-          />
-        </label>
-        <button className="secondary" type="submit">
-          Check policy
-        </button>
-        {from === 'internet' && (
-          <p className="policy-wan-note">
-            WAN test uses {publishedHttps.publicIp} and the published server in VLAN{' '}
-            {publishedHttps.vlan}.
-          </p>
-        )}
-        {decision && <output className={action}>{decision}</output>}
-      </form>
-      <div className="rules">
-        {inboundRules.map((rule) => (
-          <div className="rule" key={rule.id}>
-            <div>
-              <strong>{rule.id}</strong>
-              <small>
-                Internet →{' '}
-                {rule.action === 'allow'
-                  ? publishedHttps.publicIp + ' · TCP/443 · VLAN ' + rule.to
-                  : 'other services'}
-              </small>
-            </div>
-            <span className={rule.action}>{rule.action}</span>
-          </div>
-        ))}
-        {firewallRules.map((rule) => (
-          <div className="rule" key={rule.id}>
-            <div>
-              <strong>{rule.id}</strong>
-              <small>
-                {rule.from} → {rule.to}
-                {rule.services && ' · ' + rule.services.join(', ')}
-              </small>
-            </div>
-            <span className={rule.action}>{rule.action}</span>
-          </div>
-        ))}
-      </div>
-    </>
-  )
-}
-
 export function Inspector() {
   const view = useSimulator((s) => s.view),
     topology = useSimulator((s) => s.topology)
@@ -653,7 +510,7 @@ export function Inspector() {
     addresses: { title: 'รายการ IP ทุกอุปกรณ์', icon: Hash, body: <AddressDirectory /> },
     vlan: { title: 'VLAN segments', icon: Cable, body: <VlansPanel /> },
     wlan: { title: 'Wireless networks', icon: Radio, body: <WlanPanel /> },
-    firewall: { title: 'Firewall policy', icon: Shield, body: <FirewallPanel /> },
+    firewall: { title: 'Firewall policy', icon: Shield, body: <FirewallPolicy /> },
     settings: { title: 'Scene settings', icon: SlidersHorizontal, body: <SettingsPanel /> },
   }[context]
   const Icon = config.icon
