@@ -2,6 +2,10 @@
 
 An offline WebGL exhibit for a four-story university campus. Visitors can explore the building, inspect network equipment and trace packets. The December 1, 2026 University Open House has three layouts for visitor interaction, automatic exhibition and fullscreen presentation.
 
+**เปิดเดโมทันที** ดาวน์โหลด [Open-Home.html](exhibit/Open-Home.html) ด้วยปุ่ม **Download raw file** แล้วเปิดใน Chrome หรือ Edge
+
+**แก้โค้ดต่อหรือส่งให้ AI** เริ่มที่ [คู่มือส่งต่องานและแผนผังไฟล์](docs/HANDOFF.md) และ [AGENTS.md](AGENTS.md)
+
 ![Interactive campus dashboard in Chrome](docs/assets/dashboard.png)
 
 See the [Auto Exhibition screenshot](docs/assets/exhibition.png) for the large-display layout and the [Wi-Fi floor view](docs/assets/wifi.png) for the estimated coverage contours.

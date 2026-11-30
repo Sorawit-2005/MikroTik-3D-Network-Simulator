@@ -1,5 +1,7 @@
 # Delivery report
 
+This report records historical rehearsals. See the [handoff](HANDOFF.md) for the current behavior, known issues and startup instructions.
+
 ## Result
 
 The Open Home exhibit includes a four-floor WebGL campus, 104 campus devices, an external endpoint, seven VLANs, eight access points, randomized Auto playback and eight fixed demo scenarios. Visitors can send a message, inspect its delivery and reply from the destination device. The browser-hosted edition is under `dist/`. The portable edition can be generated as `dist/Open-Home.html`. See the [demo guide](DEMO_GUIDE.md) for booth controls.
